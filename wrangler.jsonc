@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "training",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "training",
+      // Paste the id printed by `npx wrangler d1 create training`
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ],
+  // Serves the app at its own subdomain, separate from the main site on GitHub Pages.
+  "routes": [{ "pattern": "train.michaelprendergast.xyz", "custom_domain": true }]
+  // Secret, set once and never committed: npx wrangler secret put API_TOKEN
+}

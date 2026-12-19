@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Command-line bridge to the training API, for Claude sessions and for you.
+#   export TRAINING_API_TOKEN=...            (required)
+#   export TRAINING_URL=https://train.michaelprendergast.xyz   (default)
+# Usage:
+#   train list sessions [since=2026-12-01] [type=leg-a] [limit=50]
+#   train get sessions <id>
+#   train add sessions '{"type":"ride","date":"2026-12-20","f":{"mins":"30"}}'
+#   train put config plan '{"note":"..."}'      # create or replace by id
+#   train patch sessions <id> '{"notes":"..."}' # merge fields
+#   train rm sessions <id>
+#   train export > backup.json
+set -euo pipefail
+URL="${TRAINING_URL:-https://train.michaelprendergast.xyz}"
+: "${TRAINING_API_TOKEN:?Set TRAINING_API_TOKEN}"
+req() { curl -fsS -X "$1" -H "Authorization: Bearer $TRAINING_API_TOKEN" -H 'content-type: application/json' "${@:3}" "$URL/api/$2"; echo; }
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  list)   col="$1"; shift; q=""; for a in "$@"; do q+="${q:+&}$a"; done; req GET "$col${q:+?$q}" ;;
+  get)    req GET "$1/$2" ;;
+  add)    req POST "$1" --data "$2" ;;
+  put)    req PUT "$1/$2" --data "$3" ;;
+  patch)  req PATCH "$1/$2" --data "$3" ;;
+  rm)     req DELETE "$1/$2" ;;
+  export) req GET export ;;
+  *) sed -n '2,14p' "$0"; exit 1 ;;
+esac
