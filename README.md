@@ -14,8 +14,10 @@ Claude (scripts/train, curl)─┘      ├─ public/   the app (static files)
 ## What's here
 
 ```
-public/index.html   the app (ported from the claude.ai artifact; plan lives in the S object)
+public/index.html   app shell; styles.css + css/ hold the design (matches michaelprendergast.xyz)
+public/app/         ES modules: plan.js (workouts), schedule.js, stats.js, views/ (see docs/ARCHITECTURE.md)
 public/db.js        talks to /api, asks for the access key once per device
+src/ics.js          calendar feed
 src/worker.js       the API + static file serving
 schema.sql          one table: docs(collection, id, data JSON, ts, ...)
 wrangler.jsonc      Worker, D1 binding, custom domain
@@ -55,8 +57,12 @@ Any Claude session can read and write your log through the API.
 | GET / PUT / PATCH / DELETE | `/api/{col}/{id}` | read, replace, merge, delete |
 | GET | `/api/export` | everything, for backups |
 
-Collections: `sessions` (workouts), `tests` (benchmarks), `notes` (free-form, e.g. weekly
-check-ins from Claude), `config` (settings Claude can tune without a deploy).
+Collections: `sessions` (workouts), `tests` (benchmarks), `goals`, `notes` (free-form, e.g. weekly
+check-ins from Claude), `config` (settings Claude can tune without a deploy: `schedule` holds
+office days, moves and skips; `streak` holds paused weeks).
+
+Calendar feed: `GET /api/feed-url` returns a private `/cal/<key>.ics` link the phone calendar can
+subscribe to (next 8 weeks of planned workouts with a morning alert).
 
 ### Data shapes the app writes
 
@@ -70,7 +76,7 @@ check-ins from Claude), `config` (settings Claude can tune without a deploy).
 {"date":"2026-12-20","weight":"160","pullups":"0","ftp":"140","v":1}
 ```
 
-Session types and exercise ids are defined in the `S` object in `public/index.html`.
+Session types and exercise ids are defined in the `S` object in `public/app/plan.js`.
 
 ## Local development
 
