@@ -6,6 +6,7 @@ import { $ } from './util.js';
 import './timer.js';
 import * as today from './views/today.js';
 import * as session from './views/session.js';
+import * as done from './views/done.js';
 import * as history from './views/history.js';
 import * as tests from './views/tests.js';
 import * as guide from './views/guide.js';
@@ -18,7 +19,13 @@ route('tests', tests);
 route('guide', guide);
 route('calendar', calendar);
 route('progress', progress);
+route('done', done);
 for (const type of Object.keys(S)) route(type, session);
+
+// Keep "System" theme in step with the OS while the app is open.
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if (guide.themePref() === 'system') guide.applyTheme('system');
+});
 
 init($('main'));
 let started = false;

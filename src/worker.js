@@ -1,6 +1,8 @@
 // Training app: static assets (public/) plus a small token-protected JSON API on D1.
 // Every /api/* route except /api/health needs: Authorization: Bearer <API_TOKEN>
 
+import { feedKey, buildIcs, localToday } from './ics.js';
+
 const COLLECTIONS = new Set(['sessions', 'tests', 'goals', 'notes', 'config']);
 const MAX_BODY = 64 * 1024;
 
@@ -80,6 +82,12 @@ async function api(req, env, url) {
     return json({ exported: new Date().toISOString(), ...out });
   }
 
+  if (parts[0] === 'feed-url' && req.method === 'GET') {
+    const key = await feedKey(env.API_TOKEN);
+    const url2 = `${publicOrigin(url)}/cal/${key}.ics`;
+    return json({ url: url2, webcal: url2.replace(/^https?:/, 'webcal:') });
+  }
+
   const [col, id, extra] = parts;
   if (!col || !COLLECTIONS.has(col) || extra) return err(404, 'Unknown route. Collections: ' + [...COLLECTIONS].join(', '));
   if (id && !/^[\w.-]{1,64}$/.test(id)) return err(400, 'Bad id');
@@ -112,9 +120,36 @@ async function api(req, env, url) {
   }
 }
 
+// Links handed out (feed URL, links inside events) always use https outside local dev.
+const publicOrigin = url => (/^(localhost|127\.0\.0\.1)$/.test(url.hostname) ? url.origin : 'https://' + url.host);
+
+// GET /cal/<feedKey>.ics : read-only calendar feed of planned workouts. The key is derived
+// from API_TOKEN, so the URL is unguessable without needing a second secret.
+async function calendar(req, env, url) {
+  const m = url.pathname.match(/^\/cal\/([0-9a-f]{32})\.ics$/);
+  if (!m || req.method !== 'GET' || !env.API_TOKEN || env.API_TOKEN.length < 24) return new Response('Not found', { status: 404 });
+  if (!safeEqual(m[1], await feedKey(env.API_TOKEN))) return new Response('Not found', { status: 404 });
+  const cfgRow = await env.DB.prepare("SELECT data FROM docs WHERE collection = 'config' AND id = 'schedule'").first();
+  const cfg = cfgRow ? JSON.parse(cfgRow.data) : null;
+  const today = localToday(cfg && cfg.tz);
+  const since = new Date(Date.parse(today) - 21 * 864e5).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    "SELECT id, data FROM docs WHERE collection = 'sessions' AND json_extract(data, '$.date') >= ?"
+  ).bind(since).all();
+  const sessions = results.map(r => ({ id: r.id, ...JSON.parse(r.data) }));
+  const body = buildIcs({ cfg, sessions, today, origin: publicOrigin(url) });
+  return new Response(body, {
+    headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=900', 'x-robots-tag': 'noindex' },
+  });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/cal/')) {
+      try { return await calendar(req, env, url); }
+      catch (e) { return new Response('Server error', { status: 500 }); }
+    }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       try { return await api(req, env, url); }
       catch (e) { return err(500, 'Server error'); }
