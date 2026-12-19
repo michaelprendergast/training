@@ -66,6 +66,7 @@ async function connect() {
     if (col === 'config') state.config = Object.fromEntries(docs.map(d => [d.id, d]));
     else state[col] = docs;
     state.loaded[col] = true;
+    if (!snap.metadata.fromCache) (state.fresh ||= {})[col] = true;
     if (col === 'sessions' && !snap.metadata.fromCache) { clearTimeout(slow); state.dbState = 'ok'; }
     notify();
   }, () => {
@@ -83,13 +84,22 @@ function need() {
 }
 export async function add(col, body) { await need().collection(col).doc().set(body); }
 export async function put(col, id, body) { await need().collection(col).doc(id).set(body); }
+// Merge fields into an existing doc; fails (404) if it was deleted elsewhere.
+export async function patch(col, id, body) { await need().collection(col).doc(id).update(body); }
 export async function remove(col, id) { await need().collection(col).doc(id).delete(); }
 export const isOnline = () => !!db;
 
 export function getConfig(id) { return state.config[id] || null; }
 export async function setConfig(id, obj) {
   const { id: _drop, ...body } = obj || {};
+  const prev = state.config[id];
   state.config[id] = { id, ...body }; // optimistic
   notify();
-  await put('config', id, body);
+  try { await put('config', id, body); }
+  catch (e) {
+    if (state.config[id] && state.config[id] === prev) return; // a newer snapshot already replaced it
+    if (prev) state.config[id] = prev; else delete state.config[id];
+    notify();
+    throw e;
+  }
 }

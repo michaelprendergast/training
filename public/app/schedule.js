@@ -26,8 +26,8 @@ const dowOf = d => DOW[parse(d).getDay()];
 const dayIndex = k => WEEK.indexOf(k);
 const clone = o => JSON.parse(JSON.stringify(o || {}));
 const c_start = cfg => (cfg && /^\d{4}-\d\d-\d\d$/.test(cfg.start || '') ? cfg.start : null);
-const famKey = (obj, t) => (obj ? Object.keys(obj).find(k => family(k) === family(t)) : undefined);
-const famIn = (arr, t) => Array.isArray(arr) && arr.some(k => family(k) === family(t));
+// Exact type first, then the other leg day (A/B swap as the weeks go).
+const famKey = (obj, t) => (!obj ? undefined : (t in obj ? t : Object.keys(obj).find(k => family(k) === family(t))));
 
 export function defaultSchedule() {
   return { v: 1, officeDays: ['thu', 'fri'], soccerDay: 'tue', rideDay: 'sat', weeks: {}, overrides: {} };
@@ -112,17 +112,20 @@ function weekItems(weekStartStr, cfg) {
     const o = c.overrides[date];
     if (!o) continue;
     const items = byDate.get(date);
-    // Leg A and B swap as the weeks go, so overrides for one leg day match either.
-    for (const it of items) {
-      const k = famKey(o.out, it.type);
-      const sk = Array.isArray(o.skip) ? o.skip.find(x => family(x) === family(it.type)) : undefined;
-      if (k) { it.status = 'moved-out'; it.to = o.out[k]; it.type = k; }
-      else if (sk) { it.status = 'skipped'; it.type = sk; }
-    }
-    for (const [type, from] of Object.entries(o.in || {})) {
-      const it = { type, date, planned: date, from };
-      if (famIn(o.skip, type)) it.status = 'skipped';
-      items.push(it);
+    const base = [...items];
+    for (const [type, from] of Object.entries(o.in || {})) items.push({ type, date, planned: date, from });
+    // Leg A and B swap as the weeks go, so an override for one leg day can match the other.
+    // Exact matches are applied first, and each override is used once, so two leg days on
+    // the same date don't both pick up one change.
+    const outKeys = Object.keys(o.out || {}), skips = Array.isArray(o.skip) ? o.skip : [];
+    const usedOut = new Set(), usedSkip = new Set();
+    for (const exact of [true, false]) for (const it of items) {
+      if (it.status) continue;
+      const m = t => (exact ? t === it.type : family(t) === family(it.type));
+      const k = base.includes(it) ? outKeys.find(t => !usedOut.has(t) && m(t)) : undefined;
+      if (k) { usedOut.add(k); it.status = 'moved-out'; it.to = o.out[k]; it.type = k; continue; }
+      const si = skips.findIndex((t, i) => !usedSkip.has(i) && m(t));
+      if (si >= 0) { usedSkip.add(si); it.status = 'skipped'; it.type = skips[si]; }
     }
   }
   return { days, byDate };
@@ -289,7 +292,8 @@ export function withUndo(cfg, date, type) {
   const c = norm(clone(cfg));
   const o = c.overrides[date];
   if (!o) return c;
-  const hit = t => !type || family(t) === family(type);
+  const exact = type && (Object.keys(o.out || {}).includes(type) || Object.keys(o.in || {}).includes(type) || (o.skip || []).includes(type));
+  const hit = t => !type || (exact ? t === type : family(t) === family(type));
   if (o.skip) o.skip = o.skip.filter(t => !hit(t));
   for (const [t, to] of Object.entries(o.out || {})) if (hit(t)) {
     delete o.out[t];
@@ -309,8 +313,10 @@ export function withOfficeDays(cfg, weekStartStr, days) {
   const c = norm(clone(cfg));
   const list = WEEKDAYS.filter(k => days.includes(k));
   c.weeks[weekStartStr] = { ...(c.weeks[weekStartStr] || {}), officeDays: list };
-  // Keep the config small: forget weeks older than a year.
-  const cutoff = addDays(weekStartStr, -364);
+  // Keep the config small: forget weeks more than a year before today.
+  const n = new Date();
+  const todayStr = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+  const cutoff = addDays(monday(todayStr), -364);
   for (const w of Object.keys(c.weeks)) if (w < cutoff) delete c.weeks[w];
   for (const d of Object.keys(c.overrides)) if (d < cutoff) delete c.overrides[d];
   return c;

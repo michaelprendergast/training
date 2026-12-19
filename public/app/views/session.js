@@ -306,8 +306,9 @@ async function save(t, b) {
   const body = { type: t, date: d.date || today(), ts: Date.now(), feel: d.feel || 0, notes: (d.notes || '').trim(), v: 1 };
   if (def.kind === 'lift') {
     body.sets = {};
-    for (const ex of exercisesFor(t)) {
-      const a = d.sets[ex.id].filter(x => x.w || x.r).map(x => ({ w: String(x.w).trim(), r: String(x.r).trim() }));
+    // All exercises, not just the ones shown: switching to "short on time" mid-session keeps earlier sets.
+    for (const ex of def.ex) {
+      const a = (d.sets[ex.id] || []).filter(x => x.w || x.r).map(x => ({ w: String(x.w).trim(), r: String(x.r).trim() }));
       if (a.length) body.sets[ex.id] = a;
     }
     if (!Object.keys(body.sets).length) return toast('Complete at least one set first.', true);

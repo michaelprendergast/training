@@ -191,8 +191,11 @@ export function weekDone(sessions = [], weekStart = monday(today())) {
 // Weekly streak with automatic savers.
 // opts.paused: week-start dates the user paused (illness, travel). They neither count nor break.
 // Returns { weeks, savers, thisWeekOk, best, history:[{week, done, ok, saved, paused, streak}] }
+// Paused weeks (config 'streak'.paused) are set once by main.js so every screen agrees.
+let PAUSED = [];
+export function setPausedWeeks(list) { PAUSED = Array.isArray(list) ? list : []; }
 export function streakWeeks(sessions = [], todayStr = today(), opts = {}) {
-  const paused = new Set(opts.paused || []);
+  const paused = new Set(opts.paused || PAUSED);
   const byWeek = {};
   let first = null;
   for (const s of sessions || []) {

@@ -3,7 +3,7 @@ import { S } from '../plan.js';
 import { getConfig, setConfig, isOnline } from '../store.js';
 import * as schedule from '../schedule.js';
 import { beepOn, setBeep, beep } from '../timer.js';
-import { esc, toast, today } from '../util.js';
+import { esc, toast, today, monday } from '../util.js';
 
 export const VERSION = '2.0';
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri']];
@@ -19,7 +19,8 @@ export function applyTheme(t) {
 
 const canOffice = () => typeof schedule.defaultSchedule === 'function' && typeof schedule.withDefaultOfficeDays === 'function';
 function schedCfg() { return getConfig('schedule') || schedule.defaultSchedule(); }
-function officeDefault() { const c = schedCfg(); return Array.isArray(c.officeDays) ? c.officeDays : []; }
+const thisWeek = () => monday(today());
+function officeDefault() { const c = schedCfg(); return typeof schedule.officeDaysFor === 'function' ? schedule.officeDaysFor(thisWeek(), { ...c, weeks: {} }) : (Array.isArray(c.officeDays) ? c.officeDays : []); }
 
 function seg(name, value, opts, label) {
   return `<div class="seg" role="group" aria-label="${esc(label)}">${opts.map(([v, l]) => `<button type="button" data-set="${name}" data-v="${v}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
@@ -96,7 +97,7 @@ export function mount(root, signal) {
       if (!now) days.push(v);
       b.setAttribute('aria-pressed', String(!now));
       if (!isOnline()) return toast('Can\'t save settings while offline.', true);
-      try { await setConfig('schedule', schedule.withDefaultOfficeDays(schedCfg(), days)); toast('Office days saved'); }
+      try { await setConfig('schedule', schedule.withDefaultOfficeDays(schedCfg(), days, thisWeek())); toast('Office days saved'); }
       catch (err) { b.setAttribute('aria-pressed', String(now)); toast('Could not save. Try again.', true); }
     }
   }, { signal });

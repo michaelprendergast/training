@@ -1,6 +1,6 @@
 // #progress: streak and week, strength trends, records, consistency, goals, milestones, benchmarks.
 import { S, TESTS } from '../plan.js';
-import { state, add, put, remove, isOnline, getConfig, setConfig, subscribe } from '../store.js';
+import { state, add, put, patch, remove, isOnline, getConfig, setConfig, subscribe } from '../store.js';
 import { esc, nice, today, monday, addDays, parse, toast, confirmTap, plural } from '../util.js';
 import { streakWeeks, weekDone, totals, allPrs, bestSets, e1rmSeries, exercise, testSeries, bodyWeight, WEEK_TARGET, WEEK_OK } from '../stats.js';
 import { ACHIEVEMENTS, earned, newlyEarned } from '../achievements.js';
@@ -48,13 +48,13 @@ const doneGoals = () => state.goals.filter(g => g.doneTs).sort((a, b) => b.doneT
 const inflight = new Set();
 let seen = null;
 function watch() {
-  if (state.dbState !== 'ok' || !state.loaded.sessions || !state.loaded.tests || !state.loaded.goals) return;
+  if (state.dbState !== 'ok' || !state.fresh?.sessions || !state.fresh?.tests || !state.fresh?.goals) return;
   for (const g of activeGoals()) {
     if (inflight.has(g.id) || !(parseFloat(g.target) > 0)) continue;
     if (goalValue(g) >= parseFloat(g.target)) {
       inflight.add(g.id);
-      const { id, ...body } = g;
-      put('goals', id, { ...body, doneTs: Date.now() })
+      const id = g.id;
+      patch('goals', id, { doneTs: Date.now() })
         .then(() => toast('Goal reached: ' + g.title, false, true))
         .catch(() => {})
         .finally(() => inflight.delete(id));

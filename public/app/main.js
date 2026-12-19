@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { route, init, rerender, refresh } from './router.js';
 import { $ } from './util.js';
 import './timer.js';
+import { setPausedWeeks } from './stats.js';
 import * as today from './views/today.js';
 import * as session from './views/session.js';
 import * as done from './views/done.js';
@@ -29,7 +30,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 
 init($('main'));
 let started = false;
-store.subscribe(() => { if (started) refresh(); });
+store.subscribe(() => { setPausedWeeks(store.getConfig('streak')?.paused); if (started) refresh(); });
 store.start();       // loads drafts synchronously, then connects in the background
 started = true;
 rerender();

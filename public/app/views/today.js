@@ -73,7 +73,7 @@ export function handleScheduleAct(b, ctx) {
     b.setAttribute('aria-pressed', String(on));
     return true;
   }
-  if (a === 'office-save' || a === 'office-usual') {
+  if (a === 'office-save' || a === 'office-usual' || a === 'office-week') {
     const box = b.closest('[data-week]'), wk = box.dataset.week;
     const days = a === 'office-usual' ? sc.officeDaysFor(wk, cfg) : [...box.querySelectorAll('[data-act=office][aria-pressed=true]')].map(x => x.dataset.k);
     let next = sc.withOfficeDays(cfg, wk, days);
@@ -90,7 +90,7 @@ export function officeHTML(wk, cfg, { prompt = true } = {}) {
     ${prompt ? '<p class="sc-office-q">Which days are you in the office this week?</p><p class="sc-note">Leg days go on office days, for the gym. Upper body goes on a home day. Later weeks start from what you pick.</p>' : '<p class="sc-label">Office days this week</p>'}
     <div class="sc-toggles" role="group" aria-label="Office days">${sc.WEEKDAYS.map(k => `<button class="sc-toggle" data-act="office" data-k="${k}" aria-pressed="${on.includes(k)}">${k[0].toUpperCase() + k.slice(1, 3)}</button>`).join('')}</div>
     <div class="sc-row">
-      <button class="sc-btn sc-btn-primary" data-act="office-save">${prompt ? 'Plan my week' : 'Update week'}</button>
+      <button class="sc-btn sc-btn-primary" data-act="${prompt ? 'office-save' : 'office-week'}">${prompt ? 'Plan my week' : 'Update week'}</button>
       ${prompt ? '<button class="sc-btn sc-btn-text" data-act="office-usual">Same as usual</button>' : ''}
     </div></section>`;
 }
