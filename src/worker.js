@@ -1,7 +1,7 @@
 // Training app: static assets (public/) plus a small token-protected JSON API on D1.
 // Every /api/* route except /api/health needs: Authorization: Bearer <API_TOKEN>
 
-const COLLECTIONS = new Set(['sessions', 'tests', 'notes', 'config']);
+const COLLECTIONS = new Set(['sessions', 'tests', 'goals', 'notes', 'config']);
 const MAX_BODY = 64 * 1024;
 
 const json = (data, status = 200) =>
