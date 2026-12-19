@@ -9,7 +9,7 @@
       "binding": "DB",
       "database_name": "training",
       // Paste the id printed by `npx wrangler d1 create training`
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_id": "eed24fd7-38d4-4cac-8c17-1bf88fc78fd2"
     }
   ],
   // Serves the app at its own subdomain, separate from the main site on GitHub Pages.
