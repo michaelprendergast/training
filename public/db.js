@@ -52,6 +52,7 @@
         doc(id) {
           return {
             async set(body) { await (id ? call('PUT', col + '/' + encodeURIComponent(id), body) : call('POST', col, body)); pull(col); },
+            async update(body) { await call('PATCH', col + '/' + encodeURIComponent(id), body); pull(col); },
             async delete() { await call('DELETE', col + '/' + encodeURIComponent(id)); pull(col); },
           };
         },

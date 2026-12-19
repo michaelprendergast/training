@@ -1,0 +1,112 @@
+// #guide: settings (theme, rest sound, default office days, access key, export) and how the plan works.
+import { S } from '../plan.js';
+import { getConfig, setConfig, isOnline } from '../store.js';
+import * as schedule from '../schedule.js';
+import { beepOn, setBeep, beep } from '../timer.js';
+import { esc, toast, today, monday } from '../util.js';
+
+export const VERSION = '2.0';
+const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri']];
+
+export function themePref() { try { return localStorage.getItem('tp-theme') || 'dark'; } catch (e) { return 'dark'; } }
+export function applyTheme(t) {
+  try { localStorage.setItem('tp-theme', t); } catch (e) {}
+  const root = document.documentElement;
+  if (t === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.getElementById('theme-color')?.setAttribute('content', dark ? '#141414' : '#eef0e6');
+}
+
+const canOffice = () => typeof schedule.defaultSchedule === 'function' && typeof schedule.withDefaultOfficeDays === 'function';
+function schedCfg() { return getConfig('schedule') || schedule.defaultSchedule(); }
+const thisWeek = () => monday(today());
+function officeDefault() { const c = schedCfg(); return typeof schedule.officeDaysFor === 'function' ? schedule.officeDaysFor(thisWeek(), { ...c, weeks: {} }) : (Array.isArray(c.officeDays) ? c.officeDays : []); }
+
+function seg(name, value, opts, label) {
+  return `<div class="seg" role="group" aria-label="${esc(label)}">${opts.map(([v, l]) => `<button type="button" data-set="${name}" data-v="${v}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
+}
+
+function settingsHTML() {
+  const office = canOffice() ? officeDefault() : null;
+  return `<section class="section" aria-labelledby="set-h"><h2 id="set-h">Settings</h2>
+  <div class="setting"><div class="lbl"><b>Theme</b><span class="note">Dark matches the main site.</span></div>
+    ${seg('theme', themePref(), [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], 'Theme')}</div>
+  <div class="setting"><div class="lbl"><b>Sound when rest ends</b><span class="note">The phone also vibrates where it can.</span></div>
+    ${seg('beep', beepOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], 'Sound when rest ends')}</div>
+  ${office ? `<div class="setting"><div class="lbl"><b>Usual office days</b><span class="note">Leg days go on office days. You can still change a single week from Today or Plan.</span></div>
+    <div class="days" role="group" aria-label="Usual office days">${DAYS.map(([k, l]) => `<button type="button" data-set="office" data-v="${k}" aria-pressed="${office.includes(k)}">${l}</button>`).join('')}</div></div>` : ''}
+  <div class="setting"><div class="lbl"><b>Your data</b><span class="note">Download everything you've logged as a JSON file.</span></div>
+    <button type="button" class="btn btn-secondary btn-block" data-act="export">Download my data</button></div>
+  <div class="setting"><div class="lbl"><b>Access key</b><span class="note">Stored on this device only. Use this if you changed the key.</span></div>
+    <button type="button" class="btn btn-secondary btn-block" data-act="key">Change access key on this device</button></div>
+  <p class="meta" style="margin-top:16px">Training · version ${VERSION}</p></section>`;
+}
+
+export function render() {
+  const plan = [['leg-a', '2 a week', 'Leg days A and B, alternating, in the office gym on office days. Not the day before or after soccer when you can help it.'], ['upper', '1 a week', 'Home, at lunch on a work-from-home day.'], ['ride', '1 a week', 'Zwift, ideally a weekend morning.'], ['soccer', 'Tuesday', 'Counts as your hard cardio day.'], ['run', 'Optional', 'Add once the routine sticks, to get your legs ready for soccer.']];
+  return `<div class="wrap guide"><header class="page-head"><p class="meta"><a href="#today" style="text-decoration:none">‹ Today</a></p><h1>Guide &amp; settings</h1><p class="sub">Short sessions you can repeat for months beat perfect ones you quit.</p></header>
+ ${settingsHTML()}
+ <section><h2>Your week</h2><div class="plan">${plan.map(([t, f, d]) => `<div><span class="tag s-${t}">${esc(S[t].name)}</span><span><b>${esc(f)}.</b> ${esc(d)}</span></div>`).join('')}</div>
+ <p class="note">Hit 4 of the 5 planned sessions and the week counts toward your streak. If an office day lands on Tuesday, keep that day's leg session lighter.</p></section>
+ <section><h2>How to progress</h2><ol>
+ <li>Each exercise has a rep range, such as 5 to 8.</li><li>Keep the same weight until you hit the top of the range on every set with good form.</li>
+ <li>Then add weight next time: about 10 lb on squats, deadlifts and calf raises, 20 lb on leg press, 5 lb per dumbbell on split squats, step-ups and curls. The app does this for you and prefills the new weight.</li>
+ <li>Weeks 1 and 2: stop each set with about 3 reps left. After that, about 1 to 2 reps left.</li></ol></section>
+ <section><h2>Logging a workout</h2><ul><li>Each set is prefilled from last time. Grey numbers are suggestions; tap ✓ to accept them, or use − and + first.</li><li>Completing a set starts the rest timer. The screen stays on during a lift session where your phone allows it.</li><li>Short on time? Use “Short on time” to do just the first two exercises. It still counts.</li></ul></section>
+ <section><h2>Why legs come first</h2><p>Your 2023 rides showed your heart getting fitter while your power stayed flat. Heavy leg training is the missing piece for both cycling and soccer.</p></section>
+ <section><h2>When life gets in the way</h2><ul><li>Missed a session? Move it or skip it from Today. Don't double up leg days.</li><li>Short on time? Do the first two exercises only.</li><li>Sore? Normal for the first two weeks. If soccer is the next day, cut leg sets to 2.</li></ul></section>
+ <section><h2>Shoulder care</h2><ul><li>Do the band warm-up before every upper day.</li><li>Stop any exercise that pinches or aches in the shoulder, and use the swap.</li><li>Hold off on dips until you've had 4 pain-free weeks, then start with a partial range.</li></ul></section>
+ <section><h2>Food, without counting</h2><ul><li>Aim for roughly 115 to 160 g of protein a day. Put a protein anchor in every meal.</li>
+ <li>Easy vegetarian anchors: Huel Black Edition (40 g), Greek yogurt, eggs, cottage cheese, paneer, tofu, tempeh, lentils and beans.</li>
+ <li>To gain muscle you need a little more food overall, not just protein. Add a snack on leg days.</li></ul></section>
+ <section><h2>Sleep and energy</h2><ul><li>Last caffeine by about 2 PM.</li><li>Before office days: last game by 11, no nightcap.</li><li>Try to keep wake time within an hour across the week.</li></ul></section>
+ <section><h2>Benchmarks</h2><p>Every 4 to 6 weeks, test weight, waist, dead hang, pull-ups, bodyweight squats, heart rate at 110 W and FTP. <a href="#tests">Open benchmarks</a>.</p></section>
+ <section><h2>Put it on your phone</h2><ul><li>iPhone: open this page in Safari, tap Share, then Add to Home Screen.</li><li>Android: open it in Chrome, tap the menu, then Add to Home screen.</li></ul></section></div>`;
+}
+
+async function exportData(b) {
+  let token = '';
+  try { token = localStorage.getItem('tp-token') || ''; } catch (e) {}
+  b.disabled = true; b.textContent = 'Preparing…';
+  try {
+    const res = await fetch('/api/export', { headers: { authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'training-export-' + today() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Downloaded');
+  } catch (e) { toast('Could not download. Check your connection.', true); }
+  finally { b.disabled = false; b.textContent = 'Download my data'; }
+}
+
+export function mount(root, signal) {
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('[data-set], [data-act]'); if (!b) return;
+    if (b.dataset.act === 'export') return exportData(b);
+    if (b.dataset.act === 'key') return window.trainingResetKey?.();
+    const name = b.dataset.set, v = b.dataset.v;
+    if (name === 'theme' || name === 'beep') {
+      b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      if (name === 'theme') applyTheme(v);
+      else { setBeep(v === 'on'); if (v === 'on') beep(); }
+    } else if (name === 'office' && canOffice()) {
+      const now = b.getAttribute('aria-pressed') === 'true';
+      const days = officeDefault().filter(k => k !== v);
+      if (!now) days.push(v);
+      b.setAttribute('aria-pressed', String(!now));
+      if (!isOnline()) return toast('Can\'t save settings while offline.', true);
+      try { await setConfig('schedule', schedule.withDefaultOfficeDays(schedCfg(), days, thisWeek())); toast('Office days saved'); }
+      catch (err) { b.setAttribute('aria-pressed', String(now)); toast('Could not save. Try again.', true); }
+    }
+  }, { signal });
+}
+
+export function refresh() {
+  // Don't wipe the page on background syncs; only redraw if the office days changed elsewhere.
+  if (!canOffice()) return true;
+  const office = officeDefault();
+  const shown = [...document.querySelectorAll('[data-set="office"][aria-pressed="true"]')].map(b => b.dataset.v);
+  return office.length === shown.length && office.every(k => shown.includes(k));
+}
