@@ -5,6 +5,7 @@ import { esc, nice, today, monday, addDays, parse, toast, confirmTap, plural } f
 import { streakWeeks, weekDone, totals, allPrs, bestSets, e1rmSeries, exercise, testSeries, bodyWeight, WEEK_TARGET, WEEK_OK } from '../stats.js';
 import { ACHIEVEMENTS, earned, newlyEarned } from '../achievements.js';
 import { shareWeek } from '../share.js';
+import { current as currentRoute } from '../router.js';
 
 export const nav = 'progress';
 const KEY_LIFTS = ['squat', 'trap', 'rdl', 'press'];
@@ -54,7 +55,7 @@ function watch() {
       inflight.add(g.id);
       const { id, ...body } = g;
       put('goals', id, { ...body, doneTs: Date.now() })
-        .then(() => toast('Goal reached: ' + g.title))
+        .then(() => toast('Goal reached: ' + g.title, false, true))
         .catch(() => {})
         .finally(() => inflight.delete(id));
     }
@@ -67,7 +68,9 @@ function watch() {
   const fresh = newlyEarned(seen.map(id => ({ id })), now);
   if (fresh.length) {
     seen = [...new Set([...seen, ...fresh.map(a => a.id)])]; save();
-    toast((fresh.length === 1 ? 'Milestone: ' : 'Milestones: ') + fresh.map(a => a.title).join(', '));
+    // The workout summary (#done) celebrates milestones itself; stay quiet there and mid-workout.
+    const r = currentRoute();
+    if (r !== 'done' && !S[r]) toast((fresh.length === 1 ? 'Milestone: ' : 'Milestones: ') + fresh.map(a => a.title).join(', '), false, true);
   }
   function save() { try { localStorage.setItem('tp-ach-seen', JSON.stringify(seen)); } catch (e) {} }
 }
@@ -104,7 +107,8 @@ function headline() {
   const need = Math.max(0, WEEK_OK - wk.done);
   const sub = paused ? 'This week is paused. It won’t count or break your streak.'
     : wk.ok ? (wk.done >= WEEK_TARGET ? 'Full week. Everything else is a bonus.' : 'Streak secured for this week.')
-    : `${plural(need, 'more session')} this week keeps the streak going.`;
+    : st.weeks ? `${plural(need, 'more session')} this week keeps the streak going.`
+    : `${plural(need, 'more session')} this week starts a streak.`;
   return `<div class="pg-stats">
     <div><b>${st.weeks}</b><span>week streak</span>${savers}</div>
     <div><b>${t.sessions}</b><span>${t.sessions === 1 ? 'session' : 'sessions'}</span></div>

@@ -260,12 +260,7 @@ export function refresh() {
 }
 
 // ---------- actions ----------
-function winToast(m) {
-  toast(m);
-  const el = document.getElementById('toast');
-  el.classList.add('is-win');
-  clearTimeout(winToast.k); winToast.k = setTimeout(() => el.classList.remove('is-win'), 2700);
-}
+const winToast = m => toast(m, false, true);
 function complete(t, ex, k) {
   const d = draftFor(t), s = d.sets[ex.id][k];
   const beforePR = (prsByEx()[ex.id] || []).length;

@@ -77,11 +77,11 @@ export function render() {
   <header class="page-head done-hero">
     <p class="meta">${esc(nice(body.date || today()))} · ${esc(def.name)}</p>
     <div class="big-n">N° ${String(no).padStart(2, '0')}</div>
-    <h1 style="margin-top:8px">${wins.length ? 'Workout saved. New bests.' : 'Workout saved.'}</h1>
+    <h1 style="margin-top:8px">${prs.length ? 'Workout saved. New bests.' : fresh.length ? 'Workout saved. New milestone.' : 'Workout saved.'}</h1>
     <p class="sub">${no === 1 ? 'Your first session in the log. Every streak starts here.' : 'That is session ' + no + ' in your log.'}</p>
   </header>
   ${statsHTML ? `<div class="stats" style="grid-template-columns:repeat(${statCols(statsHTML)},1fr)">${statsHTML}</div>` : ''}
-  ${wins.length ? `<div class="rule-row"><span>Wins</span><span>${plural(wins.length, 'new best')}</span></div><ul class="wins">${wins.join('')}</ul>` : `<p class="note">No records this time. Showing up is what moves the numbers.</p>`}
+  ${wins.length ? `<div class="rule-row"><span>Wins</span><span>${[prs.length ? plural(prs.length, 'record') : '', fresh.length ? plural(fresh.length, 'milestone') : ''].filter(Boolean).join(' · ')}</span></div><ul class="wins">${wins.join('')}</ul>` : `<p class="note">No records this time. Showing up is what moves the numbers.</p>`}
   <div class="rule-row"><span>This week</span><span class="num">${wk.done} / ${wk.target}</span></div>
   <div class="meter" aria-hidden="true"><i style="width:${pct}%"></i></div>
   <p class="note" style="margin-top:10px">${wk.done >= wk.target ? 'Week target hit.' : plural(Math.max(0, wk.target - wk.done), 'session') + ' to go this week.'}${st ? ' Weekly streak: ' + plural(st, 'week') + '.' : ''}</p>

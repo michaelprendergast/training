@@ -214,7 +214,7 @@ function weekStrip(wk, cfg, now) {
   return `<section class="sc-week" aria-label="This week">
     <p class="sc-rule"><span>This week</span><span>${done} / ${target}</span></p>
     <div class="sc-strip">${cells}</div>
-    <p class="sc-streak">${done >= target && target ? 'Week complete. ' : ''}${weeks ? `<b>${weeks}-week streak</b>` : 'Hit 4 sessions this week to start a streak'}${savers ? ` · ${savers} saver${savers > 1 ? 's' : ''}` : ''}</p>
+    <p class="sc-streak">${done >= target && target ? 'Week complete. ' : ''}${weeks ? `<b>${weeks}-week streak</b>` : (target >= 4 ? 'Hit 4 sessions this week to start a streak' : 'Your streak starts with your first full week (4+ sessions)')}${savers ? ` · ${savers} saver${savers > 1 ? 's' : ''}` : ''}</p>
   </section>`;
 }
 
@@ -226,7 +226,7 @@ function upNext(cfg, now) {
   }
   if (!rows.length) return '';
   return `<section class="sc-next" aria-label="Up next"><p class="sc-rule"><span>Up next</span><a href="#calendar">Plan</a></p>
-    <ul class="sc-ledger">${rows.slice(0, 3).map(r => `<li><span class="sc-k">${esc(relDay(r.date, now) === 'Tomorrow' ? 'Tmrw' : dayShort(r.date))}</span>
+    <ul class="sc-ledger">${rows.slice(0, 3).map(r => `<li><span class="sc-k">${esc(relDay(r.date, now) === 'Tomorrow' ? 'Tmrw' : dayShort(r.date))}<br>${esc(String(Number(r.date.slice(8))))}</span>
       <span class="sc-v">${marker(r)} ${esc(name(r.type))}<small>${esc(S[r.type].where)} · ${S[r.type].mins} min</small></span>
       <span class="sc-d"><button class="sc-btn sc-btn-text" data-act="move" data-type="${esc(r.type)}" data-date="${esc(r.date)}" aria-label="Move ${esc(name(r.type))}">Move</button></span></li>`).join('')}</ul></section>`;
 }
@@ -267,7 +267,7 @@ export function render(_name, params) {
 
   return `<div class="wrap sc">
     ${status}
-    ${!sc.officeDaysSet(wk, getConfig('schedule')) ? officeHTML(wk, cfg) : ''}
+    ${state.loaded.config && !sc.officeDaysSet(wk, getConfig('schedule')) ? officeHTML(wk, cfg) : ''}
     ${hero}
     ${pick}
     ${missedCard(extraMissed, now)}

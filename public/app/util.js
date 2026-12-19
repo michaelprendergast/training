@@ -12,10 +12,11 @@ export const plural = (n, word, many) => n + ' ' + (n === 1 ? word : (many || wo
 export const DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const dowKey = s => DOW[parse(s).getDay()];
 
-export function toast(m, bad) {
+export function toast(m, bad, win) {
   const t = $('toast');
   t.textContent = m;
   t.style.background = bad ? 'var(--red)' : '';
+  t.classList.toggle('is-win', !!win && !bad);
   t.classList.add('on');
   clearTimeout(toast.k);
   toast.k = setTimeout(() => t.classList.remove('on'), 2600);

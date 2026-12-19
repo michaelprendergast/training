@@ -44,10 +44,23 @@ export async function start() {
   await connect();
 }
 
+// Offline at startup: show the last copy db.js cached on this device (read-only).
+function loadCached() {
+  for (const col of ['sessions', 'tests', 'goals', 'config']) {
+    let rows = null;
+    try { rows = JSON.parse(localStorage.getItem('tp-cache-' + col) || 'null'); } catch (e) {}
+    if (!Array.isArray(rows)) continue;
+    const docs = rows.map(({ _updated, ...r }) => r);
+    if (col === 'config') state.config = Object.fromEntries(docs.map(d => [d.id, d]));
+    else state[col] = docs;
+    state.loaded[col] = true;
+  }
+}
+
 async function connect() {
   const slow = setTimeout(() => { if (state.dbState === 'loading') { state.dbState = 'slow'; notify(); } }, 10000);
   try { db = await window.claude?.use?.('db'); } catch (e) { db = null; }
-  if (!db) { clearTimeout(slow); state.dbState = 'off'; notify(); return; }
+  if (!db) { clearTimeout(slow); state.dbState = 'off'; loadCached(); notify(); return; }
   const listen = (col, limit) => db.collection(col).orderBy('ts', 'desc').limit(limit).onSnapshot(snap => {
     const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     if (col === 'config') state.config = Object.fromEntries(docs.map(d => [d.id, d]));

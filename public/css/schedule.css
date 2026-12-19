@@ -113,6 +113,10 @@
 .sc-others { margin: 0; }
 .sc-others summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center;
   font: 400 var(--fs-label)/1 var(--font-meta); text-transform: uppercase; letter-spacing: var(--track-tiny); color: var(--muted-text); }
+.sc-others summary { list-style: none; justify-content: space-between; border-bottom: var(--bw) solid var(--line); }
+.sc-others summary::-webkit-details-marker { display: none; }
+.sc-others summary::after { content: "+"; font: 400 20px/1 var(--font-body); color: var(--ink); }
+.sc-others[open] summary::after { content: "−"; }
 .sc-others[open] summary { margin-bottom: var(--s-2); }
 .sc-remind ul { margin: 0; padding-left: 1.1em; font: 400 var(--fs-small)/1.6 var(--font-body); color: var(--muted-text); }
 .sc-remind p { margin: var(--s-3) 0 0; }

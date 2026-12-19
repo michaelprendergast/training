@@ -25,6 +25,9 @@ const family = t => (LEGS.includes(t) ? 'legs' : t);
 const dowOf = d => DOW[parse(d).getDay()];
 const dayIndex = k => WEEK.indexOf(k);
 const clone = o => JSON.parse(JSON.stringify(o || {}));
+const c_start = cfg => (cfg && /^\d{4}-\d\d-\d\d$/.test(cfg.start || '') ? cfg.start : null);
+const famKey = (obj, t) => (obj ? Object.keys(obj).find(k => family(k) === family(t)) : undefined);
+const famIn = (arr, t) => Array.isArray(arr) && arr.some(k => family(k) === family(t));
 
 export function defaultSchedule() {
   return { v: 1, officeDays: ['thu', 'fri'], soccerDay: 'tue', rideDay: 'sat', weeks: {}, overrides: {} };
@@ -109,13 +112,16 @@ function weekItems(weekStartStr, cfg) {
     const o = c.overrides[date];
     if (!o) continue;
     const items = byDate.get(date);
+    // Leg A and B swap as the weeks go, so overrides for one leg day match either.
     for (const it of items) {
-      if (o.out && o.out[it.type]) { it.status = 'moved-out'; it.to = o.out[it.type]; }
-      else if (Array.isArray(o.skip) && o.skip.includes(it.type)) it.status = 'skipped';
+      const k = famKey(o.out, it.type);
+      const sk = Array.isArray(o.skip) ? o.skip.find(x => family(x) === family(it.type)) : undefined;
+      if (k) { it.status = 'moved-out'; it.to = o.out[k]; it.type = k; }
+      else if (sk) { it.status = 'skipped'; it.type = sk; }
     }
     for (const [type, from] of Object.entries(o.in || {})) {
       const it = { type, date, planned: date, from };
-      if (Array.isArray(o.skip) && o.skip.includes(type)) it.status = 'skipped';
+      if (famIn(o.skip, type)) it.status = 'skipped';
       items.push(it);
     }
   }
@@ -144,19 +150,28 @@ function matchWeek(weekStartStr, cfg, sessions, todayStr) {
     const it = cands[0];
     it.sessionId = s.id; it.status = 'done'; it.doneDate = s.date; it.type = s.type;
   }
-  // Re-balance leg days still to do so A and B alternate.
-  const used = { 'leg-a': 0, 'leg-b': 0 };
-  for (const it of active) if (it.status === 'done' && used[it.type] != null) used[it.type]++;
-  for (const it of active) {
+  // Leg days still to do alternate with the last leg day actually logged (across weeks),
+  // so a missed leg A means the next one is still A. Past misses keep their planned type.
+  const legLog = (sessions || []).filter(s => s && LEGS.includes(s.type) && s.date)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0)));
+  const lastLegBefore = d => { let t = null; for (const s of legLog) { if (s.date < d) t = s.type; else break; } return t; };
+  let prevLeg = null;
+  for (const it of [...active].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
     if (it.status || !LEGS.includes(it.type)) continue;
-    const other = it.type === 'leg-a' ? 'leg-b' : 'leg-a';
-    if (used[it.type] > used[other]) it.type = other;
-    used[it.type]++;
+    if (todayStr && it.date < todayStr) continue;
+    const last = prevLeg || lastLegBefore(it.date);
+    if (last) it.type = last === 'leg-a' ? 'leg-b' : 'leg-a';
+    prevLeg = it.type;
   }
   // Done items show on the day you did them; open items in the past are 'missed'.
+  // Nothing before the first logged session (or before today, with no log yet) counts as
+  // missed: the plan starts when you start using it.
+  const firstLog = (sessions || []).reduce((m, s) => (s && s.date && S[s.type] && (!m || s.date < m) ? s.date : m), null);
+  const start = [c_start(cfg), firstLog].filter(Boolean).sort()[0] || todayStr || null;
   const out = new Map(days.map(d => [d, []]));
   for (const d of days) for (const it of byDate.get(d)) {
     if (it.status === 'done') continue;
+    if (start && d < start) continue;
     const status = it.status || (todayStr && d < todayStr ? 'missed' : 'planned');
     out.get(d).push(clean({ ...it, status }));
   }
@@ -241,10 +256,12 @@ export function withMove(cfg, type, fromDate, toDate) {
   const c = norm(clone(cfg));
   if (fromDate === toDate) return c;
   const src = ov(c, fromDate);
-  if (src.in && src.in[type]) {
+  const inKey = famKey(src.in, type);
+  if (inKey) {
     // It was moved here earlier: move it on from its original day instead of chaining.
-    const orig = src.in[type];
-    delete src.in[type];
+    const orig = src.in[inKey];
+    delete src.in[inKey];
+    type = inKey;
     tidy(c, fromDate);
     const o = ov(c, orig);
     if (orig === toDate) { if (o.out) delete o.out[type]; tidy(c, orig); return c; }
@@ -253,7 +270,7 @@ export function withMove(cfg, type, fromDate, toDate) {
     return c;
   }
   (src.out ||= {})[type] = toDate;
-  if (src.skip) src.skip = src.skip.filter(t => t !== type);
+  if (src.skip) src.skip = src.skip.filter(t => family(t) !== family(type));
   tidy(c, fromDate);
   const dst = ov(c, toDate);
   (dst.in ||= {})[type] = fromDate;
@@ -272,7 +289,7 @@ export function withUndo(cfg, date, type) {
   const c = norm(clone(cfg));
   const o = c.overrides[date];
   if (!o) return c;
-  const hit = t => !type || t === type;
+  const hit = t => !type || family(t) === family(type);
   if (o.skip) o.skip = o.skip.filter(t => !hit(t));
   for (const [t, to] of Object.entries(o.out || {})) if (hit(t)) {
     delete o.out[t];
