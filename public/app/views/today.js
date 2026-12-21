@@ -50,6 +50,7 @@ export function holNote(info, date, now) {
   if (!info || (!info.holiday && !info.dayOff)) return '';
   const when = date === now ? 'today' : dayLong(date);
   const weekend = ['Sat', 'Sun'].includes(dayShort(date));
+  if (info.holiday && info.assumed && !weekend) return `${info.holiday.name}: planned as a normal day. Off ${when === 'today' ? 'today' : 'that day'}? Mark it in Plan and your week re-plans.`;
   if (info.holiday && info.working) return `${info.holiday.name}: you're working ${when === 'today' ? 'today' : 'that day'}, so it's a normal office day.`;
   if (weekend) return info.holiday ? `${info.holiday.name}.` : '';
   const what = info.holiday ? info.holiday.name : 'Day off';
@@ -158,7 +159,11 @@ export function handleScheduleAct(b, ctx) {
       if (info.holiday) next = sc.withWorkHoliday(next, date, on);
       else if (info.dayOff && on) next = sc.withDayOff(next, date, false);
     }
-    if (a === 'office-save') next = sc.withDefaultOfficeDays(next, days, wk);
+    // The usual days shouldn't lose a weekday just because it's a holiday or day off this week.
+    if (a === 'office-save') {
+      const offThisWeek = sc.officeDaysFor(wk, cfg).filter(k => sc.dayInfo(addDays(wk, ['mon', 'tue', 'wed', 'thu', 'fri'].indexOf(k)), next).off);
+      next = sc.withDefaultOfficeDays(next, [...new Set([...days, ...offThisWeek])], wk);
+    }
     saveSchedule(next, days.length ? 'Week planned around ' + days.map(k => k[0].toUpperCase() + k.slice(1)).join(', ') : 'Week planned. No office days.');
     return true;
   }
@@ -302,12 +307,12 @@ function weekStrip(wk, cfg, now) {
     const label = `${dayLong(d.date)}${isToday ? ', today' : ''}${hol ? ', ' + hol : ''}: ${d.items.length ? d.items.map(i => name(i.type) + ' ' + statusWord(i).toLowerCase()).join(', ') : 'rest'}`;
     return `<a class="sc-cell${isToday ? ' is-today' : ''}${rest ? ' is-rest' : ''}${d.date < now ? ' is-past' : ''}${hol ? ' is-hol' : ''}" href="#calendar?w=${esc(wk)}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(label)}">
       <span class="sc-cw">${esc(dayShort(d.date))}</span><span class="sc-cd">${parse(d.date).getDate()}</span>
-      <span class="sc-cm">${d.items.map(marker).join('')}</span>${hol ? `<span class="sc-ch" aria-hidden="true">${d.info.holiday && !d.info.working ? 'Hol' : d.info.holiday ? 'Work' : 'Off'}</span>` : ''}</a>`;
+      <span class="sc-cm">${d.items.map(marker).join('')}</span>${hol ? `<span class="sc-ch" aria-hidden="true">${d.info.holiday ? 'Hol' : 'Off'}</span>` : ''}</a>`;
   }).join('');
   return `<section class="sc-week" aria-label="This week">
     <p class="sc-rule"><span>This week</span><span>${done} / ${target}</span></p>
     <div class="sc-strip">${cells}</div>
-    ${(() => { const h = days.filter(d => d.info.holiday && !['Sat', 'Sun'].includes(dayShort(d.date))); return h.length ? `<p class="sc-hol">${esc(h.map(d => d.info.holiday.name + ' (' + dayShort(d.date) + ')').join(', '))}. ${h.every(d => !d.info.working) ? 'Not office days, so leg days moved.' : ''}</p>` : ''; })()}
+    ${(() => { const h = days.filter(d => d.info.holiday && !['Sat', 'Sun'].includes(dayShort(d.date))); return h.length ? `<p class="sc-hol">${esc(h.map(d => d.info.holiday.name + ' (' + dayShort(d.date) + ')').join(', '))}. ${h.every(d => !d.info.working) ? 'Not office days, so leg days moved.' : h.some(d => d.info.assumed) ? 'Planned as normal days. Off? Mark it in Plan.' : ''}</p>` : ''; })()}
     <p class="sc-streak">${done >= target && target ? 'Week complete. ' : ''}${weeks ? `<b>${weeks}-week streak</b>` : (target >= 4 ? 'Hit 4 sessions this week to start a streak' : 'Your streak starts with your first full week (4+ sessions)')}${savers ? ` · ${savers} saver${savers > 1 ? 's' : ''}` : ''}</p>
   </section>`;
 }

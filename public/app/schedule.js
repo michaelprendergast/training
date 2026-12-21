@@ -14,11 +14,14 @@
 // { v:1, officeDays:['thu','fri'], soccerDay:'tue', rideDay:'sat',
 //   weeks: { 'YYYY-MM-DD'(monday): { officeDays:[...] } },
 //   overrides: { 'YYYY-MM-DD': { skip:[type], out:{type: toDate}, in:{type: fromDate}, add:[type] } },
-//   daysOff: ['YYYY-MM-DD'],       personal days off (vacation): not in the office
-//   workHolidays: ['YYYY-MM-DD'] } holidays you work anyway: in the office as usual
+//   daysOff: ['YYYY-MM-DD'],       personal days off (vacation, or a holiday you take off): not in the office
+//   workHolidays: ['YYYY-MM-DD'],  holidays you work anyway (only used when holidayMode is 'off')
+//   holidayMode: 'office'|'off' }  what a weekday holiday means by default
 //
-// Holidays (holidays.js): a weekday holiday is not an office day by default, so leg days
-// get placed on other days that week. A leg day that still lands on a non-office day is
+// Holidays (holidays.js) are always labelled. With holidayMode 'office' (the default) a
+// holiday is planned like any other day until you mark it off (daysOff); with 'off' it is
+// not an office day unless you mark it worked (workHolidays). Days off move leg days to
+// other days that week. A leg day that still lands on a non-office day is
 // flagged `home: true` (do it at home, move it or skip it).
 
 import { S } from './plan.js';
@@ -51,6 +54,7 @@ function norm(cfg) {
     overrides: c.overrides && typeof c.overrides === 'object' ? c.overrides : {},
     daysOff: Array.isArray(c.daysOff) ? c.daysOff : [],
     workHolidays: Array.isArray(c.workHolidays) ? c.workHolidays : [],
+    holidayMode: c.holidayMode === 'off' ? 'off' : 'office',
     officeHistory: Array.isArray(c.officeHistory) ? c.officeHistory.filter(h => h && h.from && Array.isArray(h.days)).sort((a, b) => (a.from < b.from ? -1 : 1)) : [],
     ...(c.tz ? { tz: c.tz } : {}),
   };
@@ -73,13 +77,15 @@ export function officeDaysFor(weekStartStr, cfg) {
 export function dayInfo(dateStr, cfg) {
   const c = norm(cfg);
   const holiday = holidayOn(dateStr);
-  const working = !!holiday && c.workHolidays.includes(dateStr);
   const dayOff = c.daysOff.includes(dateStr);
+  // assumed: the holiday is planned as a normal day only because of the default.
+  const working = !!holiday && (c.holidayMode === 'office' ? !dayOff : c.workHolidays.includes(dateStr));
+  const assumed = !!holiday && working && c.holidayMode === 'office';
   const k = dowOf(dateStr);
   const weekday = WEEKDAYS.includes(k);
   const off = weekday && ((!!holiday && !working) || dayOff);
   const office = weekday && !off && officeDaysFor(monday(dateStr), c).includes(k);
-  return { holiday, working, dayOff, off, office };
+  return { holiday, working, assumed, dayOff, off, office };
 }
 // Office days that actually happen that week: the usual (or hand-set) days, minus
 // holidays you aren't working and personal days off.
@@ -304,6 +310,15 @@ export function withMove(cfg, type, fromDate, toDate) {
   const c = norm(clone(cfg));
   if (fromDate === toDate) return c;
   const src = ov(c, fromDate);
+  // An added (extra) session: move the add itself.
+  const ai = Array.isArray(src.add) ? (src.add.includes(type) ? src.add.indexOf(type) : src.add.findIndex(t => family(t) === family(type))) : -1;
+  const baseHas = basePlan(monday(fromDate), c).some(p => addDays(monday(fromDate), dayIndex(p.dow)) === fromDate && family(p.type) === family(type));
+  if (ai >= 0 && !famKey(src.in, type) && !(baseHas && !(src.out && famKey(src.out, type)))) {
+    const t = src.add.splice(ai, 1)[0];
+    tidy(c, fromDate);
+    (ov(c, toDate).add ||= []).push(t);
+    return c;
+  }
   const inKey = famKey(src.in, type);
   if (inKey) {
     // It was moved here earlier: move it on from its original day instead of chaining.
@@ -384,20 +399,37 @@ export function withDefaultOfficeDays(cfg, days, fromWeekStr) {
   return c;
 }
 
+// When a day turns into (or stops being) a day off, the week's base plan changes, so moves
+// and skips saved against the old plan no longer line up. Start that week fresh.
+function resetWeek(c, dateStr) {
+  const wk = monday(dateStr);
+  for (let i = 0; i < 7; i++) delete c.overrides[addDays(wk, i)];
+}
 // A personal day off (vacation, a long weekend): not an office day. on=false removes it.
 export function withDayOff(cfg, dateStr, on = true) {
   const c = norm(clone(cfg));
   const set = new Set(c.daysOff);
+  const had = set.has(dateStr);
   if (on) set.add(dateStr); else set.delete(dateStr);
   c.daysOff = [...set].sort();
+  if (had !== on && dayInfo(dateStr, cfg).office !== dayInfo(dateStr, c).office) resetWeek(c, dateStr);
   return c;
 }
-// Work a holiday anyway (in the office as usual). on=false makes it a day off again.
+// Work a holiday (on=true) or take it off (on=false).
 export function withWorkHoliday(cfg, dateStr, on = true) {
+  const c0 = norm(cfg);
+  if (c0.holidayMode === 'office') return withDayOff(cfg, dateStr, !on);
   const c = norm(clone(cfg));
   const set = new Set(c.workHolidays);
   if (on) set.add(dateStr); else set.delete(dateStr);
   c.workHolidays = [...set].sort();
+  if (dayInfo(dateStr, cfg).office !== dayInfo(dateStr, c).office) resetWeek(c, dateStr);
+  return c;
+}
+// Default meaning of a weekday holiday: 'office' (plan as usual) or 'off' (no office).
+export function withHolidayMode(cfg, mode) {
+  const c = norm(clone(cfg));
+  c.holidayMode = mode === 'off' ? 'off' : 'office';
   return c;
 }
 // Add a session to a day without taking it from anywhere else.

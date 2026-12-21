@@ -35,7 +35,9 @@ function settingsHTML() {
   <div class="setting"><div class="lbl"><b>Sound when rest ends</b><span class="note">The phone also vibrates where it can.</span></div>
     ${seg('beep', beepOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], 'Sound when rest ends')}</div>
   ${office ? `<div class="setting"><div class="lbl"><b>Usual office days</b><span class="note">Leg days go on office days. You can still change a single week from Today or Plan.</span></div>
-    <div class="days" role="group" aria-label="Usual office days">${DAYS.map(([k, l]) => `<button type="button" data-set="office" data-v="${k}" aria-pressed="${office.includes(k)}">${l}</button>`).join('')}</div></div>` : ''}
+    <div class="days" role="group" aria-label="Usual office days">${DAYS.map(([k, l]) => `<button type="button" data-set="office" data-v="${k}" aria-pressed="${office.includes(k)}">${l}</button>`).join('')}</div></div>
+  <div class="setting"><div class="lbl"><b>Holidays</b><span class="note">Holidays are always labelled. Choose what the plan assumes; you can change any single day in Plan.</span></div>
+    <div class="seg" role="group" aria-label="Holidays">${[['office', 'Plan as usual'], ['off', 'Days off']].map(([k, l]) => `<button type="button" data-set="holidays" data-v="${k}" aria-pressed="${(schedCfg().holidayMode === 'off' ? 'off' : 'office') === k}">${l}</button>`).join('')}</div></div>` : ''}
   <div class="setting"><div class="lbl"><b>Your data</b><span class="note">Download everything as a JSON file: workouts, benchmarks, goals, notes and settings, including your plan.</span></div>
     <button type="button" class="btn btn-secondary btn-block" data-act="export">Download my data</button></div>
   <div class="setting"><div class="lbl"><b>Access key</b><span class="note">Stored on this device only. Use this if you changed the key.</span></div>
@@ -102,6 +104,12 @@ export function mount(root, signal) {
       b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
       if (name === 'theme') applyTheme(v);
       else { setBeep(v === 'on'); if (v === 'on') beep(); }
+    } else if (name === 'holidays' && canOffice()) {
+      const prev = [...b.parentNode.querySelectorAll('button')].find(x => x.getAttribute('aria-pressed') === 'true');
+      b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      if (!isOnline()) { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === prev)); return toast('Can\'t save settings while offline.', true); }
+      try { await setConfig('schedule', schedule.withHolidayMode(schedCfg(), v)); toast(v === 'off' ? 'Holidays now count as days off' : 'Holidays now planned as usual'); }
+      catch (err) { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === prev)); toast('Could not save. Try again.', true); }
     } else if (name === 'office' && canOffice()) {
       const now = b.getAttribute('aria-pressed') === 'true';
       const days = officeDefault().filter(k => k !== v);

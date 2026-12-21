@@ -164,8 +164,12 @@ export function altsFor(id) { return (BASE[id]?.alts || exerciseDef(id).alts || 
 const EDITABLE = ['sets', 'lo', 'hi', 'rest', 'inc'];
 export function planEntry(e) { const o = { id: e.id }; for (const k of EDITABLE) if (e[k] !== undefined && e[k] !== '') o[k] = Number(e[k]); return o; }
 export function applyPlan(cfg) {
+  // Keep customs registered on this device that the saved plan doesn't know yet (e.g. made
+  // offline during a swap); the saved plan wins for anything it does define.
+  const local = CUSTOM;
   CUSTOM = {};
   registerCustom(cfg?.custom);
+  for (const [id, v] of Object.entries(local)) if (!CUSTOM[id]) CUSTOM[id] = v;
   for (const [t, def] of Object.entries(DEFAULT_PLAN)) {
     if (def.kind !== 'lift') continue;
     const o = cfg?.types?.[t];

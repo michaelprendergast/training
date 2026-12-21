@@ -3,7 +3,7 @@
 // applied onto S by main.js) with a dated change log. "Reset to default" drops the override.
 import { S, DEFAULT_PLAN, ORDER, exerciseDef, allExercises, isBuiltIn, slugId, planEntry, isEdited } from '../plan.js';
 import { getConfig, setConfig, isOnline } from '../store.js';
-import { params, rerender as routerRerender } from '../router.js';
+import { params, current, rerender as routerRerender } from '../router.js';
 import { state } from '../store.js';
 import { esc, toast, today, confirmTap, plural } from '../util.js';
 
@@ -103,6 +103,8 @@ export function mount(root, signal) {
   const t = params().t;
   if (!LIFT_TYPES.includes(t)) return;
   const b = load(t);
+  // Leaving the editor drops unsaved edits, so a later visit starts from the saved plan.
+  signal.addEventListener('abort', () => { if (current() !== 'edit-plan') buf = null; });
   root.addEventListener('input', e => {
     const el = e.target; if (el.dataset.i === undefined || !el.dataset.k) return;
     const v = parseFloat(el.value);

@@ -180,9 +180,11 @@ function exHTML(t, ex, i) {
 }
 function swapPanel(t, ex) {
   const slot = ex.swappedFrom || S[t].ex.find(e => e.id === ex.id);
-  const choices = altsFor(slot.id).filter(a => a.id !== ex.hid);
+  // Exercises already in another slot of this session can't be swapped in (one id per slot).
+  const taken = new Set(S[t].ex.map(e => e.id).filter(id => id !== slot.id));
+  const choices = altsFor(slot.id).filter(a => a.id !== ex.hid && !taken.has(a.id));
   const done = draftFor(t).sets[ex.id].filter(x => x.d).length;
-  const opts = allExercises().filter(e => e.id !== ex.hid && e.id !== slot.id && !choices.some(c => c.id === e.id))
+  const opts = allExercises().filter(e => e.id !== ex.hid && e.id !== slot.id && !taken.has(e.id) && !choices.some(c => c.id === e.id))
     .sort((a, b) => a.name.localeCompare(b.name)).map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
   return `<div class="swap-panel" id="swap-${ex.id}" role="group" aria-label="Swap ${esc(ex.name)}">
     ${ex.swappedFrom ? `<button type="button" class="btn btn-secondary btn-block" data-act="swap-to" data-alt="${esc(slot.id)}">Back to ${esc(slot.name)}</button>` : ''}
