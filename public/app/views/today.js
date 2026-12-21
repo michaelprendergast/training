@@ -336,6 +336,11 @@ function drafts(heroType) {
   return `<section class="sc-drafts"><p class="sc-rule"><span>In progress</span></p><ul class="sc-ledger">${open.map(t => `<li><span class="sc-v">${marker({ type: t, status: 'planned' })} ${esc(name(t))}</span><span class="sc-d"><a class="sc-btn sc-btn-secondary" href="#${esc(t)}">Resume</a></span></li>`).join('')}</ul></section>`;
 }
 
+function quickRow() {
+  return `<section class="sc-quick" aria-label="Quick log"><p class="sc-rule"><span>Quick log</span></p>
+    <div class="sc-row">${[['soccer', 'Soccer'], ['ride', 'Ride'], ['run', 'Run']].map(([t, l]) => `<a class="sc-btn sc-btn-secondary" href="#quick?t=${t}">${marker({ type: t, status: 'planned' })} ${l}</a>`).join('')}</div></section>`;
+}
+
 function others(now) {
   return `<details class="sc-others"><summary>Log a different session</summary>
     <div class="sc-row sc-others-wo"><button class="sc-btn sc-btn-secondary" data-act="wo-open" data-date="${esc(now)}">Do something else today</button></div>
@@ -380,6 +385,7 @@ export function render(_name, params) {
     ${weekStrip(wk, cfg, now)}
     ${drafts(heroType)}
     ${upNext(cfg, now)}
+    ${quickRow()}
     ${others(now)}
     ${reminders()}
   </div>`;

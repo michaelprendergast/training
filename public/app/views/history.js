@@ -37,7 +37,7 @@ export function render(_n, p) {
   const list = f[2] ? all.filter(s => f[2].includes(s.type)) : all;
   const month = today().slice(0, 7);
   const thisMonth = all.filter(s => (s.date || '').startsWith(month)).length;
-  let out = `<div class="wrap"><header class="page-head"><div class="row between"><h1>Log</h1><a class="btn-text" href="#guide">Settings</a></div>
+  let out = `<div class="wrap"><header class="page-head"><div class="row between"><h1>Log</h1><span class="row"><a class="btn btn-secondary btn-sm" href="#quick">Quick log</a><a class="btn-text" href="#guide">Settings</a></span></div>
     <p class="sub">${plural(all.length, 'workout')} saved${all.length ? ' · ' + thisMonth + ' this month' : ''}. Tap one to see or edit it.</p></header>
     <div class="tabs" role="group" aria-label="Filter workouts">${FILTERS.map(([id, label]) => `<a class="tab" href="#history${id === 'all' ? '' : '?f=' + id}" ${id === f[0] ? 'aria-current="true"' : ''}>${label}</a>`).join('')}</div>`;
   if (state.dbState === 'off') out += '<p class="warn">' + OFFLINE + '</p>';

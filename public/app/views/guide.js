@@ -5,8 +5,10 @@ import { getConfig, setConfig, isOnline } from '../store.js';
 import * as schedule from '../schedule.js';
 import { beepOn, setBeep, beep } from '../timer.js';
 import { esc, toast, today, monday, nice, plural } from '../util.js';
+import * as push from '../push.js';
+import { REMINDERS, prefsFrom } from '../reminder-prefs.js';
 
-export const VERSION = '3.0';
+export const VERSION = '4.0';
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri']];
 
 export function themePref() { try { return localStorage.getItem('tp-theme') || 'dark'; } catch (e) { return 'dark'; } }
@@ -45,6 +47,61 @@ function settingsHTML() {
   <p class="meta" style="margin-top:16px">Training · version ${VERSION}</p></section>`;
 }
 
+// ---- phone reminders ----
+const STATUS = {
+  on: 'On for this phone.',
+  off: 'Off on this phone. Turn them on to get the reminders below as notifications.',
+  install: 'On iPhone, reminders need the app on your Home Screen. In Safari tap Share, then Add to Home Screen, and open Training from there.',
+  denied: 'Notifications are blocked for this app. Allow them in your phone\'s Settings, under Notifications, then come back here.',
+  unsupported: 'This browser can\'t show notifications. On iPhone, open the app from your Home Screen.',
+  checking: 'Checking…',
+};
+function remActions(st) {
+  if (st === 'on') return `<button type="button" class="btn btn-secondary btn-sm" data-act="rem-test">Send a test</button><button type="button" class="btn-text" data-act="rem-off">Turn off on this phone</button>`;
+  if (st === 'off') return `<button type="button" class="btn btn-cta btn-block" data-act="rem-on">Turn on reminders</button>`;
+  return '';
+}
+function remindersHTML() {
+  const prefs = prefsFrom(getConfig('reminders'));
+  return `<section class="section rem" aria-labelledby="rem-h"><h2 id="rem-h">Reminders</h2>
+  <p class="note" data-rem-status>${STATUS.checking}</p>
+  <div class="row rem-actions" data-rem-actions></div>
+  <ul class="rem-list">${REMINDERS.map(r => `<li class="rem-row">
+    <span class="rem-lbl"><b>${esc(r.label)}</b><small>${esc(r.note)}</small></span>
+    <input type="time" class="input rem-time" data-rem-at="${r.id}" value="${esc(prefs[r.id].at)}" aria-label="${esc(r.label)} time"${prefs[r.id].on ? '' : ' disabled'}>
+    <button type="button" class="rem-tog" data-rem-on="${r.id}" aria-pressed="${prefs[r.id].on}" aria-label="${esc(r.label)}">${prefs[r.id].on ? 'On' : 'Off'}</button></li>`).join('')}</ul>
+  <p class="note">Times are on your phone's clock. Each one comes once a day, only when there's something to say.</p>
+  ${push.isIOS || !/Android/.test(navigator.userAgent) ? siriHTML() : ''}</section>`;
+}
+function siriHTML() {
+  return `<details class="rem-siri"><summary>Log by voice with Siri</summary>
+  <p class="note">Set this up once and say “Hey Siri, log soccer” after a game. In the Shortcuts app:</p>
+  <ol class="note">
+    <li>Tap +, then name the shortcut <b>Log soccer</b>.</li>
+    <li>Add <b>Ask for Input</b>, type Number, prompt “Minutes played?”. Add a second one: “How winded, 1 to 10?”.</li>
+    <li>Add <b>Get Contents of URL</b> with <span class="num">https://${esc(location.host)}/api/quick</span>. Method POST. Header <b>Authorization</b> = <b>Bearer</b>, a space, then your access key. Request Body JSON: <b>type</b> = soccer, <b>played</b> = the first answer, <b>winded</b> = the second.</li>
+    <li>Add <b>Get Dictionary Value</b> for key <b>say</b>, then <b>Speak Text</b>.</li>
+  </ol>
+  <p class="note">Rides and runs work the same way: type ride with <b>mins</b>, <b>watts</b> and <b>hr</b>, or type run with <b>mins</b> and <b>miles</b>. Add <b>date</b> = yesterday to log last night's game in the morning.</p>
+  <button type="button" class="btn btn-secondary btn-sm" data-act="copy-key">Copy my access key</button></details>`;
+}
+async function showRemStatus(root) {
+  const el = root.querySelector('[data-rem-status]'), act = root.querySelector('[data-rem-actions]');
+  if (!el) return;
+  let st = 'unsupported';
+  try { st = await push.status(); } catch (e) {}
+  if (!el.isConnected) return;
+  el.textContent = STATUS[st] || STATUS.unsupported;
+  act.innerHTML = remActions(st);
+}
+async function saveRem(change) {
+  const prefs = prefsFrom(getConfig('reminders'));
+  const next = { ...prefs };
+  for (const [id, v] of Object.entries(change)) next[id] = { ...prefs[id], ...v };
+  if (!isOnline()) { toast('Can\'t save settings while offline.', true); return false; }
+  try { await setConfig('reminders', next); return true; } catch (e) { toast('Could not save. Try again.', true); return false; }
+}
+
 function planHTML() {
   const cfg = getConfig('plan');
   const log = planLog().slice(0, 12);
@@ -57,6 +114,7 @@ function planHTML() {
 export function render() {
   const plan = [['leg-a', '2 a week', 'Leg days A and B, alternating, in the office gym on office days. Not the day before or after soccer when you can help it.'], ['upper', '1 a week', 'Home, at lunch on a work-from-home day.'], ['ride', '1 a week', 'Zwift, ideally a weekend morning.'], ['soccer', 'Tuesday', 'Counts as your hard cardio day.'], ['run', 'Optional', 'Add once the routine sticks, to get your legs ready for soccer.']];
   return `<div class="wrap guide"><header class="page-head"><p class="meta"><a href="#today" style="text-decoration:none">‹ Today</a></p><h1>Guide &amp; settings</h1><p class="sub">Short sessions you can repeat for months beat perfect ones you quit.</p></header>
+ ${remindersHTML()}
  ${settingsHTML()}
  ${planHTML()}
  <section><h2>Your week</h2><div class="plan">${plan.map(([t, f, d]) => `<div><span class="tag s-${t}">${esc(S[t].name)}</span><span><b>${esc(f)}.</b> ${esc(d)}</span></div>`).join('')}</div>
@@ -95,8 +153,42 @@ async function exportData(b) {
 }
 
 export function mount(root, signal) {
+  showRemStatus(root);
+  root.addEventListener('change', async e => {
+    const t = e.target.closest('[data-rem-at]'); if (!t || !t.value) return;
+    if (await saveRem({ [t.dataset.remAt]: { at: t.value } })) toast('Reminder time saved');
+  }, { signal });
   root.addEventListener('click', async e => {
-    const b = e.target.closest('[data-set], [data-act]'); if (!b) return;
+    const b = e.target.closest('[data-set], [data-act], [data-rem-on]'); if (!b) return;
+    if (b.dataset.remOn) {
+      const id = b.dataset.remOn, on = b.getAttribute('aria-pressed') !== 'true';
+      const set = v => { b.setAttribute('aria-pressed', String(v)); b.textContent = v ? 'On' : 'Off'; const t = root.querySelector(`[data-rem-at="${id}"]`); if (t) t.disabled = !v; };
+      set(on);
+      if (!(await saveRem({ [id]: { on } }))) set(!on);
+      return;
+    }
+    if (b.dataset.act === 'rem-on') {
+      b.disabled = true; b.textContent = 'Turning on…';
+      try { await push.enable(); toast('Reminders are on'); }
+      catch (err) { toast(err.code === 'denied' ? 'Notifications were blocked. Allow them in Settings.' : err.code === 'default' ? 'Tap Allow to get reminders.' : 'Could not turn on reminders. Try again.', true); }
+      return showRemStatus(root);
+    }
+    if (b.dataset.act === 'rem-off') {
+      try { await push.disable(); toast('Reminders off on this phone'); } catch (err) { toast('Could not turn off. Try again.', true); }
+      return showRemStatus(root);
+    }
+    if (b.dataset.act === 'rem-test') {
+      b.disabled = true;
+      try { const r = await push.test(); toast(r.sent && r.sent.some(x => x.ok) ? 'Test sent. It should arrive in a few seconds.' : 'The test didn\'t go through. Turn reminders off and on again.', !(r.sent && r.sent.some(x => x.ok))); }
+      catch (err) { toast(err.status === 404 ? 'This phone isn\'t registered. Turn reminders on again.' : 'Could not send a test.', true); }
+      b.disabled = false;
+      return showRemStatus(root);
+    }
+    if (b.dataset.act === 'copy-key') {
+      try { await navigator.clipboard.writeText(localStorage.getItem('tp-token') || ''); toast('Access key copied. Paste it after “Bearer ”.'); }
+      catch (err) { toast('Could not copy. Find the key in your password manager.', true); }
+      return;
+    }
     if (b.dataset.act === 'export') return exportData(b);
     if (b.dataset.act === 'key') return window.trainingResetKey?.();
     const name = b.dataset.set, v = b.dataset.v;

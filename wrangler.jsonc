@@ -12,6 +12,8 @@
       "database_id": "eed24fd7-38d4-4cac-8c17-1bf88fc78fd2"
     }
   ],
+  // Phone reminders: every 15 minutes, send whatever is due (src/reminders.js).
+  "triggers": { "crons": ["*/15 * * * *"] },
   // Serves the app at its own subdomain, separate from the main site on GitHub Pages.
   "routes": [{ "pattern": "train.michaelprendergast.xyz", "custom_domain": true }]
   // Secret, set once and never committed: npx wrangler secret put API_TOKEN
