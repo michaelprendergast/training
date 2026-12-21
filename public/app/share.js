@@ -87,9 +87,11 @@ export async function renderWorkoutCard(session, sessions = []) {
   rule(x, y);
   const rows = [];
   if (def.kind === 'lift') {
-    for (const e of def.ex) {
-      const t = bestSetText(e, session.sets?.[e.id]);
-      if (t) rows.push([e.name, t, prs.some(p => p.exId === e.id)]);
+    // Everything logged, including swapped-in and custom exercises.
+    for (const id of Object.keys(session.sets || {})) {
+      const e = exercise(id);
+      const t = bestSetText(e, session.sets[id]);
+      if (t) rows.push([session.exInfo?.[id]?.name || e.name, t, prs.some(p => p.exId === id)]);
     }
   } else {
     for (const f of def.fields || []) if (String(session.f?.[f.id] ?? '').trim()) rows.push([f.label, session.f[f.id], prs.some(p => p.exId === session.type && p.label.includes(String(session.f[f.id])))]);

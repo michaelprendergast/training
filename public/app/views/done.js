@@ -1,6 +1,6 @@
 // #done: summary after saving a workout. Session number, time, sets and volume, PRs,
 // new achievements, this week's progress, and Share / Done.
-import { S } from '../plan.js';
+import { S, exerciseDef } from '../plan.js';
 import { state } from '../store.js';
 import * as stats from '../stats.js';
 import * as achievements from '../achievements.js';
@@ -23,7 +23,7 @@ function liftTotals(body) {
   for (const a of Object.values(body.sets || {})) for (const x of a) { sets++; vol += n(x.w) * n(x.r); }
   return { sets, vol: Math.round(vol) };
 }
-function exName(type, exId) { return S[type]?.ex?.find(e => e.id === exId)?.name || exId; }
+function exName(type, exId) { return exerciseDef(exId).name; }
 function prLine(type, p) {
   if (p.label) return esc(p.label);
   const name = esc(exName(type, p.exId));

@@ -2,15 +2,17 @@
 // time, marked "suggested" until touched), one editor with +/- steppers for the selected set,
 // and one tap to complete a set, which starts the rest timer. #<type>?short=1 keeps only the
 // first two exercises. Saving goes to #done (views/done.js) for the summary.
-import { S } from '../plan.js';
+import { S, exerciseDef, isBuiltIn, altsFor, allExercises, slugId, registerCustom, planEntry } from '../plan.js';
 import { state, draftFor, saveDrafts, clearDraft, add, isOnline } from '../store.js';
 import { current, rerender, params } from '../router.js';
 import { startTimer, stopTimer } from '../timer.js';
 import * as stats from '../stats.js';
 import { esc, nice, today, toast, confirmTap, plural, OFFLINE } from '../util.js';
 import { setLastSaved } from './done.js';
+import { updatePlan } from './editplan.js';
 
 const openHow = new Set();          // exercise ids whose "How to do it" is expanded
+const openSwap = new Set();         // slots whose swap panel is open
 let wakeLock = null;
 
 const isBW = ex => ex.unit === 'bw' || ex.unit === 'sec';
@@ -22,7 +24,28 @@ const fmtRest = s => (s >= 120 ? (s / 60) + ' min' : s + ' s');
 const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
 const trimNum = n => String(Math.round(n * 100) / 100);
 const isShort = () => params().short === '1';
-const exercisesFor = t => (S[t].ex ? (isShort() ? S[t].ex.slice(0, 2) : S[t].ex) : []);
+// Each plan exercise is a "slot". A swap shows another exercise in the slot: `id` stays the slot id
+// (draft rows, DOM ids), `hid` is the exercise the sets are logged under (its own history).
+function shownEx(t, slot) {
+  const alt = draftFor(t).swaps?.[slot.id];
+  if (!alt || alt === slot.id) return { ...slot, hid: slot.id };
+  const a = exerciseDef(alt), known = isBuiltIn(alt);
+  return { ...a, id: slot.id, hid: alt, sets: slot.sets, rest: slot.rest, lo: known ? a.lo : slot.lo, hi: known ? a.hi : slot.hi,
+    how: a.how || [], avoid: a.avoid || [], swap: '', swappedFrom: slot, alts: slot.alts };
+}
+const allShown = t => (S[t].ex || []).map(slot => shownEx(t, slot));
+const exercisesFor = t => (S[t].ex ? (isShort() ? allShown(t).slice(0, 2) : allShown(t)) : []);
+// Plan edits can change exercises or set counts while a draft is open: add missing rows, drop empty extras.
+function ensureDraft(t) {
+  const d = draftFor(t);
+  if (S[t].kind !== 'lift') return d;
+  for (const slot of S[t].ex) {
+    const rows = d.sets[slot.id] ||= [];
+    while (rows.length < slot.sets) rows.push({ w: '', r: '', d: false });
+    while (rows.length > slot.sets && !rows.at(-1).d && !rows.at(-1).w && !rows.at(-1).r) rows.pop();
+  }
+  return d;
+}
 
 // ---------- last time + suggestions ----------
 export function lastFor(exId) {
@@ -48,7 +71,7 @@ function suggestion(t, ex, k) {
   const sets = draftFor(t).sets[ex.id];
   let pw = '', pr = '';
   for (let i = k - 1; i >= 0; i--) { if (!pw && sets[i].w) pw = sets[i].w; if (!pr && sets[i].r) pr = sets[i].r; }
-  const last = lastFor(ex.id);
+  const last = lastFor(ex.hid || ex.id);
   const { allTop, topW } = progression(ex, last);
   let w = '', r = '';
   if (isBand(ex)) w = pw || (last && (last.sets[k]?.w || last.sets[0]?.w)) || '';
@@ -91,7 +114,7 @@ function focusOn(t, exId, k) {
 
 // ---------- markup ----------
 function lastHTML(ex) {
-  const l = lastFor(ex.id);
+  const l = lastFor(ex.hid || ex.id);
   if (!l) return '<span>No previous log yet.</span> ' + esc(advice(ex, null));
   const s = l.sets.map(x => (isBW(ex) ? '' : (x.w ? esc(x.w) + (isBand(ex) ? ' ' : '×') : '')) + esc(x.r || '?')).join(', ');
   return 'Last · ' + esc(nice(l.date)) + ': <b>' + s + '</b><br>' + esc(advice(ex, l));
@@ -142,15 +165,37 @@ function exHTML(t, ex, i) {
   const d = draftFor(t), sets = d.sets[ex.id];
   const complete = sets.length && sets.every(x => x.d);
   return `<article class="ex ${complete ? 'is-complete' : ''}" id="ex-${ex.id}" data-exbox="${ex.id}">
-  <div class="hd"><span class="index">N° ${String(i + 1).padStart(2, '0')}</span><h3>${esc(ex.name)}</h3>
+  <div class="hd"><span class="index">N° ${String(i + 1).padStart(2, '0')}</span><h3><a class="ex-link" href="#exercise?id=${encodeURIComponent(ex.hid)}" title="History">${esc(ex.name)}</a></h3>
     <span class="target meta">${ex.sets} × ${ex.lo}–${ex.hi}${ex.unit === 'sec' ? ' sec' : ''}${ex.each ? ' each side' : ''} · rest ${fmtRest(ex.rest)}</span>
-    <span class="prs" data-prs="${ex.id}">${prChips(prsByEx()[ex.id] || [])}</span></div>
+    <span class="prs" data-prs="${esc(ex.hid)}">${prChips(prsByEx()[ex.hid] || [])}</span></div>
+  ${ex.swappedFrom ? `<p class="meta swapped">Swapped in for ${esc(ex.swappedFrom.name)} · logged as its own exercise</p>` : ''}
   <div class="last" data-last="${ex.id}">${lastHTML(ex)}</div>
   ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
   <div class="sets" data-sets="${ex.id}">${setsHTML(t, ex)}</div>
-  <details class="how" data-how="${ex.id}" ${openHow.has(ex.id) ? 'open' : ''}><summary class="btn-text">How to do it</summary><ol>${ex.how.map(h => '<li>' + esc(h) + '</li>').join('')}</ol>
-    <h4>Avoid</h4><ul>${ex.avoid.map(h => '<li>' + esc(h) + '</li>').join('')}</ul></details>
-  ${ex.swap ? `<p class="note"><span class="meta">Swap</span> ${esc(ex.swap)}</p>` : ''}</article>`;
+  ${ex.how.length ? `<details class="how" data-how="${ex.id}" ${openHow.has(ex.id) ? 'open' : ''}><summary class="btn-text">How to do it</summary><ol>${ex.how.map(h => '<li>' + esc(h) + '</li>').join('')}</ol>
+    ${ex.avoid.length ? `<h4>Avoid</h4><ul>${ex.avoid.map(h => '<li>' + esc(h) + '</li>').join('')}</ul>` : ''}</details>` : ''}
+  ${ex.swap ? `<p class="note"><span class="meta">Swap</span> ${esc(ex.swap)}</p>` : ''}
+  <div class="swap-row"><button type="button" class="btn-text" data-act="swap-open" aria-expanded="${openSwap.has(ex.id)}" aria-controls="swap-${ex.id}">${ex.swappedFrom ? 'Change swap' : 'Swap exercise'}</button></div>
+  ${openSwap.has(ex.id) ? swapPanel(t, ex) : ''}</article>`;
+}
+function swapPanel(t, ex) {
+  const slot = ex.swappedFrom || S[t].ex.find(e => e.id === ex.id);
+  // Exercises already in another slot of this session can't be swapped in (one id per slot).
+  const taken = new Set(S[t].ex.map(e => e.id).filter(id => id !== slot.id));
+  const choices = altsFor(slot.id).filter(a => a.id !== ex.hid && !taken.has(a.id));
+  const done = draftFor(t).sets[ex.id].filter(x => x.d).length;
+  const opts = allExercises().filter(e => e.id !== ex.hid && e.id !== slot.id && !taken.has(e.id) && !choices.some(c => c.id === e.id))
+    .sort((a, b) => a.name.localeCompare(b.name)).map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
+  return `<div class="swap-panel" id="swap-${ex.id}" role="group" aria-label="Swap ${esc(ex.name)}">
+    ${ex.swappedFrom ? `<button type="button" class="btn btn-secondary btn-block" data-act="swap-to" data-alt="${esc(slot.id)}">Back to ${esc(slot.name)}</button>` : ''}
+    ${choices.length ? `<p class="meta">Swap for</p><div class="swap-list">${choices.map(a => `<button type="button" class="btn btn-secondary" data-act="swap-to" data-alt="${esc(a.id)}">${esc(a.name)}</button>`).join('')}</div>` : ''}
+    <label class="field">Another exercise<select class="input" data-swap-pick><option value="">Choose…</option>${opts}</select></label>
+    <div class="swap-custom"><label class="field">Or type a name<input class="input" data-swap-name maxlength="40" placeholder="e.g. Cable row" autocomplete="off"></label>
+      <label class="field">Logged as<select class="input" data-swap-unit><option value="">Weight × reps</option><option value="bw">Bodyweight reps</option><option value="sec">Seconds</option></select></label></div>
+    <label class="check"><input type="checkbox" data-swap-keep><span>Keep it in my plan from now on</span></label>
+    <div class="row"><button type="button" class="btn btn-primary" data-act="swap-apply">Swap</button><button type="button" class="btn-text" data-act="swap-open">Cancel</button></div>
+    <p class="note">${done ? `The ${plural(done, 'set')} you've ticked stay${done === 1 ? 's' : ''} logged as ${esc(ex.name)}. ` : ''}A swapped exercise gets its own history and suggestions.</p>
+  </div>`;
 }
 function counts(t) {
   let done = 0, total = 0;
@@ -177,7 +222,7 @@ function finishHTML(t) {
 }
 
 export function render(t) {
-  const s = S[t], d = draftFor(t), short = isShort();
+  const s = S[t], d = ensureDraft(t), short = isShort();
   const exs = exercisesFor(t);
   let head = `<header class="sess-head s-${t}"><a class="back meta" href="#today">‹ Today</a>
     <h1>${esc(s.name)}</h1>
@@ -211,7 +256,7 @@ function pseudoSession(t) {
   const d = draftFor(t), sets = {};
   for (const ex of exercisesFor(t)) {
     const a = d.sets[ex.id].filter(x => x.d && (x.w || x.r)).map(x => ({ w: String(x.w).trim(), r: String(x.r).trim() }));
-    if (a.length) sets[ex.id] = a;
+    if (a.length) sets[ex.hid] = [...(sets[ex.hid] || []), ...a];
   }
   return { type: t, date: d.date || today(), ts: Date.now(), sets };
 }
@@ -226,7 +271,7 @@ function prsByEx() {
 }
 
 // ---------- in-place updates ----------
-function exDef(t, id) { return S[t].ex.find(e => e.id === id); }
+function exDef(t, id) { return allShown(t).find(e => e.id === id); }
 function redrawSets(t) {
   for (const ex of exercisesFor(t)) {
     const box = document.querySelector(`[data-exbox="${ex.id}"]`); if (!box) continue;
@@ -253,7 +298,7 @@ export function refresh() {
   if (!S[t]) return false;
   const a = document.activeElement;
   if (a && a.matches('input, textarea') && document.getElementById('main').contains(a)) {
-    document.querySelectorAll('[data-last]').forEach(el => { const ex = S[t].ex?.find(e => e.id === el.dataset.last); if (ex) el.innerHTML = lastHTML(ex); });
+    document.querySelectorAll('[data-last]').forEach(el => { const ex = exDef(t, el.dataset.last); if (ex) el.innerHTML = lastHTML(ex); });
     return true;
   }
   return false; // full re-render (keeps scroll); open "how to" sections are remembered
@@ -263,7 +308,7 @@ export function refresh() {
 const winToast = m => toast(m, false, true);
 function complete(t, ex, k) {
   const d = draftFor(t), s = d.sets[ex.id][k];
-  const beforePR = (prsByEx()[ex.id] || []).length;
+  const beforePR = (prsByEx()[ex.hid] || []).length;
   const v = shown(t, ex, k);
   if (!isBW(ex) && !v.w) { focusOn(t, ex.id, k); saveDrafts(); redrawSets(t); document.getElementById('w-' + ex.id)?.focus(); return toast(isBand(ex) ? 'Write the band first.' : 'Set the weight first.', true); }
   if (!v.r) { focusOn(t, ex.id, k); saveDrafts(); redrawSets(t); document.getElementById('r-' + ex.id)?.focus(); return toast('Set the reps first.', true); }
@@ -279,7 +324,7 @@ function complete(t, ex, k) {
   else { const nx = exs[exs.findIndex(e => e.id === ex.id) + 1]; label = nx ? 'Next: ' + nx.name : 'Last set done'; }
   if (!wasDone) startTimer(ex.rest, label);
   redrawSets(t);
-  const afterPR = prsByEx()[ex.id] || [];
+  const afterPR = prsByEx()[ex.hid] || [];
   if (afterPR.length > beforePR) winToast('New PR · ' + ex.name);
   if (nextK === -1 && !wasDone) {
     const nx = exs[exs.findIndex(e => e.id === ex.id) + 1];
@@ -301,16 +346,57 @@ function stepValue(t, ex, k, key, dir) {
   redrawRow(t, ex, k);
 }
 
+// Put another exercise in a slot. Sets already ticked stay logged under the exercise they were done as.
+async function doSwap(t, ex, alt, keep) {
+  const d = draftFor(t), slot = ex.swappedFrom || S[t].ex.find(e => e.id === ex.id);
+  if (!slot || !alt) return;
+  const done = d.sets[ex.id].filter(x => x.d && (x.w || x.r)).map(x => ({ w: x.w, r: x.r, d: true }));
+  if (done.length) (d.carry ||= {})[ex.hid] = [...(d.carry[ex.hid] || []), ...done];
+  d.sets[ex.id] = Array.from({ length: slot.sets }, () => ({ w: '', r: '', d: false }));
+  d.swaps ||= {};
+  if (alt === slot.id) delete d.swaps[slot.id]; else d.swaps[slot.id] = alt;
+  if (d.sel) delete d.sel[ex.id];
+  openSwap.delete(ex.id);
+  const altName = exerciseDef(alt).name;
+  if (keep && alt !== slot.id) {
+    if (!isOnline()) toast('Swapped for today. Changing the plan needs a connection.', true);
+    else {
+      // The slot becomes the new exercise in the plan; move this workout's rows to its id.
+      const entries = S[t].ex.map(e => (e.id === slot.id ? { ...planEntry(e), id: alt, ...(isBuiltIn(alt) ? { lo: exerciseDef(alt).lo, hi: exerciseDef(alt).hi } : {}) } : planEntry(e)));
+      d.sets[alt] = d.sets[slot.id]; delete d.sets[slot.id]; delete d.swaps[slot.id];
+      saveDrafts();
+      try {
+        await updatePlan(p => {
+          p.types[t] = { ex: entries };
+          if (!isBuiltIn(alt)) p.custom[alt] = { name: altName, ...(exerciseDef(alt).unit ? { unit: exerciseDef(alt).unit } : {}) };
+        }, `${S[t].name}: ${slot.name} → ${altName}`);
+        toast(`${altName} is in your plan now`);
+      } catch (e) {
+        d.sets[slot.id] = d.sets[alt]; delete d.sets[alt]; d.swaps[slot.id] = alt;
+        toast('Swapped for today. Could not update the plan.', true);
+      }
+    }
+  } else toast(alt === slot.id ? `Back to ${slot.name}` : `Swapped for ${altName}`);
+  saveDrafts();
+  rerender(true);
+  (document.getElementById('ex-' + slot.id) || document.getElementById('ex-' + alt))?.scrollIntoView({ block: 'start' });
+}
+
 async function save(t, b) {
   const def = S[t], d = draftFor(t);
   const body = { type: t, date: d.date || today(), ts: Date.now(), feel: d.feel || 0, notes: (d.notes || '').trim(), v: 1 };
   if (def.kind === 'lift') {
     body.sets = {};
     // All exercises, not just the ones shown: switching to "short on time" mid-session keeps earlier sets.
-    for (const ex of def.ex) {
-      const a = (d.sets[ex.id] || []).filter(x => x.w || x.r).map(x => ({ w: String(x.w).trim(), r: String(x.r).trim() }));
-      if (a.length) body.sets[ex.id] = a;
+    const push = (id, rows) => { const a = (rows || []).filter(x => x.w || x.r).map(x => ({ w: String(x.w).trim(), r: String(x.r).trim() })); if (a.length) body.sets[id] = [...(body.sets[id] || []), ...a]; };
+    for (const [id, rows] of Object.entries(d.carry || {})) push(id, rows);   // sets ticked before a swap
+    for (const ex of allShown(t)) {
+      push(ex.hid, d.sets[ex.id]);
+      if (ex.hid !== ex.id && body.sets[ex.hid]) (body.swapFor ||= {})[ex.hid] = ex.id;
     }
+    // Rows for exercises taken out of the plan mid-session are still real sets.
+    for (const [id, rows] of Object.entries(d.sets)) if (!S[t].ex.some(e => e.id === id)) push(id, rows);
+    for (const id of Object.keys(body.sets)) if (!isBuiltIn(id)) { const e = exerciseDef(id); (body.exInfo ||= {})[id] = { name: e.name, ...(e.unit ? { unit: e.unit } : {}), ...(e.each ? { each: true } : {}) }; }
     if (!Object.keys(body.sets).length) return toast('Complete at least one set first.', true);
     if (d.started) { const m = Math.round((Date.now() - d.started) / 60000); if (m >= 1 && m <= 240) body.mins = m; }
     if (isShort()) body.short = true;
@@ -401,6 +487,30 @@ export function mount(root, signal) {
       saveDrafts();
     } else if (a === 'discard') {
       if (confirmTap(b, 'Clear this workout', 'Tap again to clear')) { clearDraft(t); stopTimer(); rerender(true); toast('Cleared'); }
+    } else if (a === 'swap-open' && ex) {
+      if (openSwap.has(ex.id)) openSwap.delete(ex.id); else openSwap.add(ex.id);
+      rerender(true);
+    } else if (a === 'swap-to' && ex) {
+      await doSwap(t, ex, b.dataset.alt, !!box.querySelector('[data-swap-keep]')?.checked);
+    } else if (a === 'swap-apply' && ex) {
+      const pick = box.querySelector('[data-swap-pick]')?.value || '';
+      const name = (box.querySelector('[data-swap-name]')?.value || '').trim();
+      const unit = box.querySelector('[data-swap-unit]')?.value || '';
+      const keep = !!box.querySelector('[data-swap-keep]')?.checked;
+      if (!pick && !name) return toast('Pick an exercise or type a name.', true);
+      let alt = pick;
+      if (!alt) {
+        alt = slugId(name);
+        if (alt === 'c-') return toast('Use letters or numbers in the name.', true);
+        const known = allExercises().find(e => e.name.toLowerCase() === name.toLowerCase());
+        if (known) alt = known.id;
+        else {
+          const info = { name, ...(unit ? { unit } : {}) };
+          registerCustom({ [alt]: info });
+          if (isOnline()) updatePlan(p => { p.custom[alt] = info; }).catch(() => {});
+        }
+      }
+      await doSwap(t, ex, alt, keep);
     } else if (a === 'save') await save(t, b);
   }, { signal });
 }

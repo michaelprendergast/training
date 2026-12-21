@@ -164,3 +164,36 @@
 .sc-feed { display: grid; gap: var(--s-3); }
 
 @media (prefers-reduced-motion: reduce) { .sc-btn, .sc-tab { transition: none; } }
+
+/* ---- holidays and days off ---- */
+.sc-hol { margin: 0; font: italic 400 15px/1.4 var(--font-serif); color: var(--muted-text); }
+.sc-holname { font-style: italic; text-transform: none; letter-spacing: 0; font-family: var(--font-serif); color: var(--accent-text); }
+.sc-toggle { display: grid; place-content: center; gap: 2px; }
+.sc-toggle small { font: 400 10px/1 var(--font-body); text-transform: none; letter-spacing: 0; color: var(--accent-text); }
+.sc-toggle[aria-pressed="true"] small { color: inherit; opacity: .8; }
+.sc-cell.is-hol .sc-cw { color: var(--accent-text); }
+.sc-ch { font: 400 10px/1 var(--font-meta); text-transform: uppercase; letter-spacing: var(--track-tiny); color: var(--accent-text); }
+.sc-mcell { position: relative; }
+.sc-mhol { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-stroke); }
+.sc-mhol-key { position: static; display: inline-block; vertical-align: 1px; }
+.sc-home { display: block; margin-top: 4px; font-size: 13px; color: var(--muted-text); }
+
+/* ---- per-day actions on Plan ---- */
+.sc-dayacts { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); margin-top: var(--s-1); }
+
+/* ---- "work out anyway" picker ---- */
+.sc-wo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--gap); background: var(--hairline); border: var(--bw) solid var(--hairline); }
+.sc-wo-btn { display: grid; gap: 3px; justify-items: start; align-content: start; padding: var(--s-3); min-height: 76px; background: var(--paper); color: var(--ink);
+  border: 0; border-radius: var(--radius); cursor: pointer; text-align: left; }
+.sc-wo-btn:is(:hover, :active, :focus-visible) { background: var(--accent-tint); }
+.sc-wo-n { display: flex; align-items: center; gap: 8px; font: 600 15px/1.2 var(--font-body); }
+.sc-wo-slot { display: none; }
+.sc-day .sc-wo { margin-top: var(--s-2); }
+.sc-others-wo { margin: var(--s-2) 0; }
+
+/* ---- "week updated" banner ---- */
+.sc-changed { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-left: var(--bw-state) solid var(--accent-stroke); background: var(--wash); }
+.sc-changed p { margin: 0; font: 400 15px/1.45 var(--font-body); }
+.sc-changed b { font-weight: 600; }
+.sc-wo-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.sc-wo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

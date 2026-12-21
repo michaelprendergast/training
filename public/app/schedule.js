@@ -13,10 +13,20 @@
 // cfg (config doc 'schedule'):
 // { v:1, officeDays:['thu','fri'], soccerDay:'tue', rideDay:'sat',
 //   weeks: { 'YYYY-MM-DD'(monday): { officeDays:[...] } },
-//   overrides: { 'YYYY-MM-DD': { skip:[type], out:{type: toDate}, in:{type: fromDate} } } }
+//   overrides: { 'YYYY-MM-DD': { skip:[type], out:{type: toDate}, in:{type: fromDate}, add:[type] } },
+//   daysOff: ['YYYY-MM-DD'],       personal days off (vacation, or a holiday you take off): not in the office
+//   workHolidays: ['YYYY-MM-DD'],  holidays you work anyway (only used when holidayMode is 'off')
+//   holidayMode: 'off'|'office' }  what a weekday holiday means by default ('off')
+//
+// Holidays (holidays.js) are always labelled. With holidayMode 'off' (the default) a
+// holiday is not an office day unless you mark it worked (workHolidays); with 'office' it
+// is planned like any other day until you mark it off (daysOff). Days off move leg days to
+// other days that week. A leg day that still lands on a non-office day is
+// flagged `home: true` (do it at home, move it or skip it).
 
 import { S } from './plan.js';
 import { addDays, monday, parse, DOW } from './util.js';
+import { holidayOn, isBigHoliday } from './holidays.js';
 
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
@@ -42,6 +52,9 @@ function norm(cfg) {
     rideDay: WEEK.includes(c.rideDay) ? c.rideDay : d.rideDay,
     weeks: c.weeks && typeof c.weeks === 'object' ? c.weeks : {},
     overrides: c.overrides && typeof c.overrides === 'object' ? c.overrides : {},
+    daysOff: Array.isArray(c.daysOff) ? c.daysOff : [],
+    workHolidays: Array.isArray(c.workHolidays) ? c.workHolidays : [],
+    holidayMode: c.holidayMode === 'office' ? 'office' : 'off',
     officeHistory: Array.isArray(c.officeHistory) ? c.officeHistory.filter(h => h && h.from && Array.isArray(h.days)).sort((a, b) => (a.from < b.from ? -1 : 1)) : [],
     ...(c.tz ? { tz: c.tz } : {}),
   };
@@ -58,6 +71,30 @@ export function officeDaysFor(weekStartStr, cfg) {
   for (const h of c.officeHistory) if (h.from <= weekStartStr) days = h.days;
   return days.filter(k => WEEKDAYS.includes(k));
 }
+// What kind of day a date is: a holiday (unless you work it), a personal day off, and
+// whether it ends up an office day.
+//   { holiday: {name, kind}|null, working: bool, dayOff: bool, off: bool, office: bool }
+export function dayInfo(dateStr, cfg) {
+  const c = norm(cfg);
+  const holiday = holidayOn(dateStr);
+  const dayOff = c.daysOff.includes(dateStr);
+  // assumed: the holiday is planned as a normal day only because of the default.
+  const working = !!holiday && (c.holidayMode === 'office' ? !dayOff : c.workHolidays.includes(dateStr));
+  const assumed = !!holiday && working && c.holidayMode === 'office';
+  const k = dowOf(dateStr);
+  const weekday = WEEKDAYS.includes(k);
+  const off = weekday && ((!!holiday && !working) || dayOff);
+  const office = weekday && !off && officeDaysFor(monday(dateStr), c).includes(k);
+  return { holiday, working, assumed, dayOff, off, office };
+}
+// Office days that actually happen that week: the usual (or hand-set) days, minus
+// holidays you aren't working and personal days off.
+export function officeDaysEffective(weekStartStr, cfg) {
+  const c = norm(cfg);
+  return officeDaysFor(weekStartStr, c).filter(k => !dayInfo(addDays(weekStartStr, dayIndex(k)), c).off);
+}
+const offCost = (date, c) => { const i = dayInfo(date, c); return i.off ? (isBigHoliday(i.holiday) ? 4 : 2) : 0; };
+
 // True once the office days for that week were chosen by hand.
 export function officeDaysSet(weekStartStr, cfg) {
   const w = cfg && cfg.weeks && cfg.weeks[weekStartStr];
@@ -67,7 +104,8 @@ export function officeDaysSet(weekStartStr, cfg) {
 // Base plan for a week, before overrides: [{type, dow}]
 function basePlan(weekStartStr, cfg) {
   const c = norm(cfg);
-  const office = officeDaysFor(weekStartStr, c);
+  const office = officeDaysEffective(weekStartStr, c);
+  const dateOf = k => addDays(weekStartStr, dayIndex(k));
   const soccer = dayIndex(c.soccerDay);
   const plan = [{ type: 'soccer', dow: c.soccerDay }, { type: 'ride', dow: c.rideDay }];
 
@@ -80,6 +118,7 @@ function basePlan(weekStartStr, cfg) {
     else if (Math.abs(i - soccer) === 1) s += 3;    // day before or after soccer
     if (other != null && Math.abs(i - dayIndex(other)) === 1) s += 1; // back to back
     if (k === c.rideDay) s += 5;
+    s += offCost(dateOf(k), c);                     // holidays: plans are less likely to hold
     return s;
   };
   const cands = WEEKDAYS;
@@ -94,7 +133,8 @@ function basePlan(weekStartStr, cfg) {
   // Upper body: a work-from-home weekday with nothing else on it, middle of the week first.
   const taken = new Set(plan.map(p => p.dow));
   const pref = ['wed', 'mon', 'thu', 'fri', 'tue'];
-  const up = pref.find(k => !office.includes(k) && !taken.has(k)) || pref.find(k => !taken.has(k)) || 'wed';
+  const free = k => !taken.has(k), home = k => !office.includes(k), calm = k => !dayInfo(dateOf(k), c).off;
+  const up = pref.find(k => home(k) && free(k) && calm(k)) || pref.find(k => home(k) && free(k)) || pref.find(free) || 'wed';
   plan.push({ type: 'upper', dow: up });
   return plan;
 }
@@ -114,6 +154,7 @@ function weekItems(weekStartStr, cfg) {
     const items = byDate.get(date);
     const base = [...items];
     for (const [type, from] of Object.entries(o.in || {})) items.push({ type, date, planned: date, from });
+    for (const type of Array.isArray(o.add) ? o.add : []) items.push({ type, date, planned: date, added: true });
     // Leg A and B swap as the weeks go, so an override for one leg day can match the other.
     // Exact matches are applied first, and each override is used once, so two leg days on
     // the same date don't both pick up one change.
@@ -180,6 +221,11 @@ function matchWeek(weekStartStr, cfg, sessions, todayStr) {
   }
   for (const it of active) if (it.status === 'done') out.get(it.doneDate).push(clean({ ...it, date: it.doneDate }));
   for (const x of extras) out.get(x.date).push({ type: x.type, status: 'done', sessionId: x.sessionId, extra: true });
+  // Leg days on a non-office day (holiday, no office days that week): do them at home.
+  const office = officeDaysEffective(weekStartStr, cfg);
+  for (const d of days) for (const it of out.get(d)) {
+    if (LEGS.includes(it.type) && (it.status === 'planned' || it.status === 'missed') && !office.includes(dowOf(d))) it.home = true;
+  }
   for (const d of days) out.get(d).sort((a, b) => rank(a) - rank(b));
   return out;
 }
@@ -191,27 +237,31 @@ function clean(it) {
   if (it.planned && it.planned !== it.date) r.planned = it.planned;
   if (it.to) r.to = it.to;
   if (it.from) r.from = it.from;
+  if (it.added) r.added = true;
   return r;
 }
 
 // Today's date in the user's zone is passed in by callers; status 'missed' needs it.
 // When omitted, nothing is ever 'missed' (pure planning).
+// Each day: { date, items, info } where info is dayInfo() (holiday, day off, office).
 export function weekPlan(weekStartStr, cfg, sessions, todayStr) {
   const m = matchWeek(weekStartStr, cfg, sessions, todayStr);
-  return [...m.entries()].map(([date, items]) => ({ date, items }));
+  return [...m.entries()].map(([date, items]) => ({ date, items, info: dayInfo(date, cfg) }));
 }
 
 export function plannedFor(dateStr, cfg, sessions, todayStr) {
   return matchWeek(monday(dateStr), cfg, sessions, todayStr).get(dateStr) || [];
 }
 
-export function upcoming(todayStr, cfg, sessions, days = 7) {
+// Days from `fromStr` on. `todayStr` (defaults to fromStr) is the real today, so a list
+// that starts tomorrow still sees today's sessions when alternating leg days.
+export function upcoming(fromStr, cfg, sessions, days = 7, todayStr = fromStr) {
   const out = [];
   const weeks = new Map();
   for (let i = 0; i < days; i++) {
-    const d = addDays(todayStr, i), w = monday(d);
+    const d = addDays(fromStr, i), w = monday(d);
     if (!weeks.has(w)) weeks.set(w, matchWeek(w, cfg, sessions, todayStr));
-    out.push({ date: d, items: weeks.get(w).get(d) || [] });
+    out.push({ date: d, items: weeks.get(w).get(d) || [], info: dayInfo(d, cfg) });
   }
   return out;
 }
@@ -234,7 +284,7 @@ export function todayState(todayStr, cfg, sessions) {
   const fams = new Set(items.filter(it => it.status === 'planned' || it.status === 'done').map(it => family(it.type)));
   const open = missed.filter(m => !fams.has(family(m.type))).slice(0, 2);
   let next = null;
-  for (const day of upcoming(addDays(todayStr, 1), cfg, sessions, 14)) {
+  for (const day of upcoming(addDays(todayStr, 1), cfg, sessions, 14, todayStr)) {
     const it = day.items.find(x => x.status === 'planned');
     if (it) { next = { date: day.date, type: it.type }; break; }
   }
@@ -251,6 +301,7 @@ function tidy(c, date) {
   if (o.skip && !o.skip.length) delete o.skip;
   if (o.out && !Object.keys(o.out).length) delete o.out;
   if (o.in && !Object.keys(o.in).length) delete o.in;
+  if (o.add && !o.add.length) delete o.add;
   if (!Object.keys(o).length) delete c.overrides[date];
 }
 
@@ -259,6 +310,15 @@ export function withMove(cfg, type, fromDate, toDate) {
   const c = norm(clone(cfg));
   if (fromDate === toDate) return c;
   const src = ov(c, fromDate);
+  // An added (extra) session: move the add itself.
+  const ai = Array.isArray(src.add) ? (src.add.includes(type) ? src.add.indexOf(type) : src.add.findIndex(t => family(t) === family(type))) : -1;
+  const baseHas = basePlan(monday(fromDate), c).some(p => addDays(monday(fromDate), dayIndex(p.dow)) === fromDate && family(p.type) === family(type));
+  if (ai >= 0 && !famKey(src.in, type) && !(baseHas && !(src.out && famKey(src.out, type)))) {
+    const t = src.add.splice(ai, 1)[0];
+    tidy(c, fromDate);
+    (ov(c, toDate).add ||= []).push(t);
+    return c;
+  }
   const inKey = famKey(src.in, type);
   if (inKey) {
     // It was moved here earlier: move it on from its original day instead of chaining.
@@ -283,6 +343,9 @@ export function withMove(cfg, type, fromDate, toDate) {
 export function withSkip(cfg, type, date) {
   const c = norm(clone(cfg));
   const o = ov(c, date);
+  // Something you added to that day just goes away again.
+  const ai = Array.isArray(o.add) ? (o.add.includes(type) ? o.add.indexOf(type) : o.add.findIndex(t => family(t) === family(type))) : -1;
+  if (ai >= 0) { o.add.splice(ai, 1); tidy(c, date); return c; }
   o.skip = [...new Set([...(o.skip || []), type])];
   return c;
 }
@@ -292,9 +355,10 @@ export function withUndo(cfg, date, type) {
   const c = norm(clone(cfg));
   const o = c.overrides[date];
   if (!o) return c;
-  const exact = type && (Object.keys(o.out || {}).includes(type) || Object.keys(o.in || {}).includes(type) || (o.skip || []).includes(type));
+  const exact = type && (Object.keys(o.out || {}).includes(type) || Object.keys(o.in || {}).includes(type) || (o.skip || []).includes(type) || (o.add || []).includes(type));
   const hit = t => !type || (exact ? t === type : family(t) === family(type));
   if (o.skip) o.skip = o.skip.filter(t => !hit(t));
+  if (o.add) o.add = o.add.filter(t => !hit(t));
   for (const [t, to] of Object.entries(o.out || {})) if (hit(t)) {
     delete o.out[t];
     const d = c.overrides[to];
@@ -333,6 +397,188 @@ export function withDefaultOfficeDays(cfg, days, fromWeekStr) {
   if (prev.join() !== list.join()) c.officeHistory.push({ from: fromWeekStr, days: list });
   c.officeHistory = c.officeHistory.slice(-20);
   return c;
+}
+
+// When a day turns into (or stops being) a day off, the week's base plan changes, so moves
+// and skips saved against the old plan no longer line up. Start that week fresh.
+function resetWeek(c, dateStr) {
+  const wk = monday(dateStr);
+  for (let i = 0; i < 7; i++) delete c.overrides[addDays(wk, i)];
+}
+// A personal day off (vacation, a long weekend): not an office day. on=false removes it.
+export function withDayOff(cfg, dateStr, on = true) {
+  const c = norm(clone(cfg));
+  const set = new Set(c.daysOff);
+  const had = set.has(dateStr);
+  if (on) set.add(dateStr); else set.delete(dateStr);
+  c.daysOff = [...set].sort();
+  if (had !== on && dayInfo(dateStr, cfg).office !== dayInfo(dateStr, c).office) resetWeek(c, dateStr);
+  return c;
+}
+// Work a holiday (on=true) or take it off (on=false).
+export function withWorkHoliday(cfg, dateStr, on = true) {
+  const c0 = norm(cfg);
+  if (c0.holidayMode === 'office') return withDayOff(cfg, dateStr, !on);
+  const c = norm(clone(cfg));
+  const set = new Set(c.workHolidays);
+  if (on) set.add(dateStr); else set.delete(dateStr);
+  c.workHolidays = [...set].sort();
+  if (dayInfo(dateStr, cfg).office !== dayInfo(dateStr, c).office) resetWeek(c, dateStr);
+  return c;
+}
+// Default meaning of a weekday holiday: 'off' (no office, the default) or 'office' (plan as usual).
+export function withHolidayMode(cfg, mode) {
+  const c = norm(clone(cfg));
+  c.holidayMode = mode === 'office' ? 'office' : 'off';
+  return c;
+}
+// Add a session to a day without taking it from anywhere else.
+export function withAdd(cfg, type, dateStr) {
+  const c = norm(clone(cfg));
+  const o = ov(c, dateStr);
+  (o.add ||= []).push(type);
+  if (o.skip) { const i = o.skip.findIndex(t => family(t) === family(type)); if (i >= 0) o.skip.splice(i, 1); tidy(c, dateStr); }
+  return c;
+}
+
+// ---- "Work out today anyway" / "Add a workout to this day" ----
+// fam: 'legs' | 'upper' | 'ride' | 'run' | 'soccer'
+export const FAMILIES = ['legs', 'upper', 'ride', 'run', 'soccer'];
+const famType = f => (f === 'legs' ? 'leg-a' : f);
+const isOpen = it => it.status === 'planned' || it.status === 'done';
+
+// Every item of a week with its date, from matchWeek's map.
+function flat(m) { const out = []; for (const [date, items] of m) for (const it of items) out.push({ ...it, date }); return out; }
+
+// How bad it is to have a `fam` session on `date`, given the rest of that week.
+// `self` (an item {type, date}) is left out of the comparison. Lower is better.
+function placeCost(fam, date, items, c, self) {
+  const k = dowOf(date), i = dayIndex(k);
+  const office = officeDaysEffective(monday(date), c);
+  let skipped = false;
+  const others = items.filter(x => {
+    if (!isOpen(x)) return false;
+    if (!skipped && self && x.date === self.date && family(x.type) === family(self.type)) { skipped = true; return false; }
+    return true;
+  });
+  let s = 3 * others.filter(x => x.date === date).length + offCost(date, c);
+  if (fam === 'legs') {
+    if (!office.includes(k)) s += 10;
+    for (const x of others) {
+      const gap = Math.abs(dayIndex(dowOf(x.date)) - i);
+      if (family(x.type) === 'soccer') s += gap === 0 ? 4 : gap === 1 ? 3 : 0;
+      if (family(x.type) === 'legs') s += gap === 0 ? 6 : gap === 1 ? 2 : 0;
+    }
+  } else if (fam === 'upper') {
+    if (office.includes(k)) s += 1;
+    if (k === 'sat' || k === 'sun') s += 1;          // weekends are for the ride and rest
+  } else if (fam === 'ride') {
+    if (k !== 'sat' && k !== 'sun') s += 20;
+  }
+  return s;
+}
+
+// A leg day only gets re-spaced when it clashes: shares a day with another session, or
+// sits next to soccer or another leg day. Otherwise it stays where the plan put it.
+function clashes(it, items) {
+  const i = dayIndex(dowOf(it.date));
+  return items.some(x => x !== it && isOpen(x) && (x.date === it.date ||
+    (Math.abs(dayIndex(dowOf(x.date)) - i) === 1 && ['soccer', 'legs'].includes(family(x.type)))));
+}
+
+// Best day this week (after today, not `avoid`) for an item, if it beats staying put.
+function betterDay(it, m, c, todayStr, avoid) {
+  const fam = family(it.type);
+  const items = flat(m);
+  const here = placeCost(fam, it.date, items, c, it);
+  let best = null;
+  for (const date of m.keys()) {
+    if (date === it.date || date === avoid || date <= todayStr) continue;
+    if (fam === 'ride' && !['sat', 'sun'].includes(dowOf(date))) continue;
+    const cost = placeCost(fam, date, items, c, it);
+    if (cost < here && (!best || cost < best.cost)) best = { date, cost };
+  }
+  return best && best.date;
+}
+
+// Put a `fam` session on `target` (today, or any day from Plan) and re-plan the rest of
+// that week around it:
+//   1. A session of that kind still open this week moves to `target`: one that didn't
+//      happen earlier in the week first (catching up), else the planned one whose move
+//      leaves the best spacing (ties: the nearest). Soccer and run-walk never move: the
+//      game is fixed, run-walk is never planned. With nothing to move, it's added.
+//   2. Anything else planned on `target` (except soccer) moves to its best free day,
+//      unless what you picked is a run-walk or extra cardio, which go alongside.
+//   3. A leg day left back to back with another, or next to soccer, moves if a better
+//      day exists. The ride stays on the weekend.
+// Returns { cfg, type, changes } where changes are { kind:'moved'|'added'|'already', type, from?, to?, date? }.
+export function withWorkout(cfg, fam, target, sessions, todayStr) {
+  const now = todayStr || target;
+  let c = norm(clone(cfg));
+  const wk = monday(target);
+  const changes = [];
+  const week = () => matchWeek(wk, c, sessions, now);
+  const typeOn = (date, f) => { const it = (week().get(date) || []).find(x => family(x.type) === f && x.status === 'planned'); return it ? it.type : famType(f); };
+
+  let m = week();
+  let items = flat(m);
+  const onTarget = items.find(x => x.date === target && family(x.type) === fam && x.status === 'planned');
+  if (onTarget) return { cfg: c, type: onTarget.type, changes: [{ kind: 'already', type: onTarget.type, date: target }] };
+
+  // 1. bring one here, or add one
+  let cands = fam === 'soccer' || fam === 'run' ? [] : items.filter(x => family(x.type) === fam && x.date !== target && (
+    (x.status === 'missed') || (x.status === 'planned' && x.date > now)));
+  const missed = cands.filter(x => x.status === 'missed').sort((a, b) => (a.date < b.date ? 1 : -1));
+  let pick = missed[0] || null;
+  if (!pick && cands.length) {
+    let best = null;
+    for (const x of cands) {
+      const trial = withMove(c, x.type, x.date, target);
+      const after = flat(matchWeek(wk, trial, sessions, now)).filter(y => family(y.type) === 'legs' && y.status === 'planned' && y.date >= now);
+      const cost = fam === 'legs' ? after.reduce((sum, y) => sum + placeCost('legs', y.date, flat(matchWeek(wk, trial, sessions, now)), trial, y), 0) : 0;
+      const dist = Math.abs(parse(x.date) - parse(target));
+      if (!best || cost < best.cost || (cost === best.cost && dist < best.dist)) best = { x, cost, dist };
+    }
+    pick = best.x;
+  }
+  if (pick) { c = withMove(c, pick.type, pick.date, target); changes.push({ kind: 'moved', type: pick.type, from: pick.date, to: target }); }
+  else { c = withAdd(c, famType(fam), target); changes.push({ kind: 'added', type: famType(fam), date: target }); }
+
+  // 2. make room on target (an easy run-walk or extra cardio doesn't push anything out)
+  m = week();
+  if (fam !== 'run' && fam !== 'soccer') for (const x of flat(m)) {
+    if (x.date !== target || x.status !== 'planned' || family(x.type) === fam || family(x.type) === 'soccer') continue;
+    const to = betterDay(x, m, c, now, target);
+    if (!to) continue;
+    c = withMove(c, x.type, target, to);
+    changes.push({ kind: 'moved', type: x.type, from: target, to });
+    m = week();
+  }
+
+  // 3. re-space the other leg days
+  for (let pass = 0; pass < 2; pass++) {
+    m = week();
+    const all = flat(m);
+    const legs = all.filter(x => family(x.type) === 'legs' && x.status === 'planned' && x.date !== target && x.date > now && clashes(x, all));
+    let moved = false;
+    for (const x of legs) {
+      const to = betterDay(x, m, c, now, target);
+      if (!to) continue;
+      c = withMove(c, x.type, x.date, to);
+      changes.push({ kind: 'moved', type: x.type, from: x.date, to });
+      moved = true; break;
+    }
+    if (!moved) break;
+  }
+
+  // Name things by what they are after re-planning (leg A/B alternate by what you've done).
+  const finalType = typeOn(target, fam);
+  for (const ch of changes) {
+    const d = ch.kind === 'added' ? ch.date : ch.to;
+    if (family(ch.type) === 'legs') ch.type = typeOn(d, 'legs');
+    if (ch.kind === 'moved') ch.fromEmpty = !(week().get(ch.from) || []).some(isOpen);
+  }
+  return { cfg: c, type: finalType, changes };
 }
 
 export { WEEK, WEEKDAYS };

@@ -1,12 +1,11 @@
 // Stats derived from logged sessions and tests. Pure functions: pass the arrays in.
 // No DOM, no store, so they are easy to test and safe to reuse anywhere.
-import { S } from './plan.js';
+import { S, exerciseDef } from './plan.js';
 import { today, monday, addDays } from './util.js';
 
 // ---- Exercise lookup -------------------------------------------------------
-const EX = {};
-for (const [type, def] of Object.entries(S)) for (const e of def.ex || []) EX[e.id] = { ...e, type };
-export const exercise = id => EX[id] || null;
+// Live lookup so plan edits, catalog swaps and custom exercises all count.
+export const exercise = id => exerciseDef(id);
 const weighted = e => !!e && !e.unit;          // lb-loaded lifts (kettlebell rows/swings too)
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : NaN; };
 const round = n => Math.round(n);
@@ -281,3 +280,47 @@ export function testSeries(tests, field) {
 
 // Body weight for strength ratios: latest test, else the baseline 160 lb.
 export function bodyWeight(tests) { return testSeries(tests, 'weight').last?.v || 160; }
+
+// ---- One exercise over time ---------------------------------------------------
+// Every session that logged `exId`, oldest first, with per-session numbers for charts:
+// [{ date, sessionId, type, feel, sets:[{w,r}], topW, topR, e1rm, volume, bestR, swapFor }]
+export function exerciseHistory(exId, sessions) {
+  const e = exercise(exId), out = [];
+  for (const s of chrono(sessions)) {
+    const sets = setsOf(s, exId).map(x => ({ w: String(x.w ?? '').trim(), r: String(x.r ?? '').trim() }));
+    if (!sets.length) continue;
+    let topW = 0, topR = 0, best = 0, vol = 0, bestR = 0;
+    for (const x of sets) {
+      const w = num(x.w), r = num(x.r);
+      if (r > 0) bestR = Math.max(bestR, r);
+      if (weighted(e) && w > 0 && r > 0) {
+        vol += w * r;
+        if (w > topW || (w === topW && r > topR)) { topW = w; topR = r; }
+        best = Math.max(best, e1rm(w, r));
+      }
+    }
+    out.push({ date: s.date, sessionId: s.id, type: s.type, feel: s.feel || 0, sets, topW, topR, e1rm: round(best), volume: round(vol), bestR,
+      swapFor: s.swapFor?.[exId] || null });
+  }
+  return out;
+}
+
+// Every exercise id ever logged, newest activity first: [{ id, name, n, last, trend: 1|0|-1, unit }]
+// trend compares the last session with the one before (estimated max, or best reps for bodyweight).
+export function loggedExercises(sessions) {
+  const by = {};
+  for (const s of chrono(sessions)) for (const id of Object.keys(s.sets || {})) {
+    if (!setsOf(s, id).length) continue;
+    (by[id] ||= []).push(s);
+  }
+  const out = [];
+  for (const [id] of Object.entries(by)) {
+    const h = exerciseHistory(id, sessions), e = exercise(id);
+    const metric = x => (weighted(e) ? (x.e1rm || x.topW) : x.bestR);
+    const a = h.at(-1), b = h.at(-2);
+    const trend = a && b ? Math.sign(metric(a) - metric(b)) : 0;
+    out.push({ id, name: e.name, n: h.length, last: a?.date || '', first: h[0]?.date || '', trend, unit: e.unit || '', weighted: weighted(e) });
+  }
+  return out.sort((x, y) => (x.last < y.last ? 1 : x.last > y.last ? -1 : x.name.localeCompare(y.name)));
+}
+export const isWeighted = e => weighted(e);

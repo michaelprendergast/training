@@ -1,0 +1,102 @@
+/* Tracking: exercise history pages, swaps, editing past workouts, the plan editor.
+   Tokens only (design.md). Square, hairline rules, accent for marks. */
+
+/* Shared bits */
+.page-head > a.back { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0 var(--s-2); text-decoration: none; }
+.btn-sq { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border: var(--bw) solid var(--hairline);
+  font: 400 18px/1 var(--font-body); color: var(--ink); background: transparent; }
+.btn-sq:is(:hover, :active):not(:disabled) { border-color: var(--accent); }
+.btn-sq:disabled { color: var(--muted-dim); border-color: var(--grid-line); cursor: default; }
+
+/* Session: exercise name links to its history, swaps */
+.ex .hd h3 a.ex-link { color: inherit; text-decoration: none; background-image: linear-gradient(var(--hairline), var(--hairline));
+  background-size: 100% 1px; background-position: 0 100%; background-repeat: no-repeat; padding-bottom: 1px; }
+.ex .hd h3 a.ex-link:hover { background-image: linear-gradient(var(--accent), var(--accent)); }
+.ex .swapped { margin: var(--s-2) 0 0; color: var(--accent-text); }
+.swap-row { margin-top: var(--s-1); }
+.swap-panel { display: grid; gap: var(--s-3); margin: var(--s-2) 0 var(--s-3); padding: var(--s-4) var(--s-3);
+  background: var(--wash); border-left: var(--bw-state) solid var(--accent); }
+.swap-panel > .meta { margin: 0; }
+.swap-list { display: grid; gap: var(--s-2); }
+.swap-list .btn { justify-content: flex-start; text-align: left; padding: 0 var(--s-3); }
+.swap-custom { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-3); align-items: end; }
+.swap-panel .check { border-bottom: 0; }
+.swap-panel .note { margin: 0; }
+.swap-panel select.input, .pe select.input { appearance: none; padding-right: 22px;
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 9px) 55% / 5px 5px no-repeat,
+              linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 4px) 55% / 5px 5px no-repeat; }
+.swap-panel select.input option, .pe select.input option { color: initial; background: initial; }
+
+/* Exercise history page */
+.xp-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.xp-stats .stat { gap: 4px; padding: var(--s-3); }
+.xp-stats .stat b { font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; }
+.xp-stats .stat .meta { font-size: var(--fs-micro); letter-spacing: var(--track-tiny); }
+.xp .tabs { margin-top: var(--s-5); }
+.xc { margin: var(--s-4) 0 var(--s-5); }
+.xc svg { display: block; width: 100%; height: auto; overflow: visible; }
+.xc figcaption { margin-top: var(--s-1); }
+.xc-line { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.xc-dot { fill: var(--paper); stroke: var(--ink); stroke-width: 1.25; }
+.xc-dot.is-last { fill: var(--accent-stroke); stroke: var(--accent-stroke); }
+.xc-bar { fill: var(--muted); }
+.xc-bar:last-of-type { fill: var(--accent-stroke); }
+.xc-grid { stroke: var(--grid-line); stroke-width: 1; }
+.xc-lab { fill: var(--muted-text); font: 400 var(--fs-micro) var(--font-meta); letter-spacing: var(--track-tiny); font-variant-numeric: tabular-nums; }
+.xr { list-style: none; margin: 0; padding: 0; border-top: var(--bw) solid var(--hairline); }
+.xr > li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline;
+  padding: 10px 0; min-height: var(--tap); border-bottom: var(--bw) solid var(--hairline); }
+.xr-k { display: grid; min-height: 44px; align-content: center; margin: -10px 0; text-decoration: none; color: var(--ink);
+  font: 500 var(--fs-label)/1.2 var(--font-meta); text-transform: uppercase; letter-spacing: var(--track-meta); }
+.xr-k small, .xr-d small, .xr-v small { display: block; font: 400 var(--fs-micro)/1.3 var(--font-meta); letter-spacing: var(--track-tiny); color: var(--muted-text); text-transform: uppercase; }
+.xr-v { font: 400 15px/1.35 var(--font-body); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.xr-v small { text-transform: none; letter-spacing: 0; font-family: var(--font-body); color: var(--accent-text); margin-top: 2px; }
+.xr-d { text-align: right; font: 400 var(--fs-label)/1.3 var(--font-meta); color: var(--muted-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp details.how { margin-top: var(--s-6); }
+
+/* Log: open a workout, workout detail, edit */
+.hist-item a.hist-open { text-decoration: none; }
+.hd-ex .rule-row a { font: inherit; }
+.hd-ex > .meta { margin: 0 0 var(--s-2); color: var(--accent-text); }
+.hd-sets { list-style: none; margin: 0; padding: 0; }
+.hd-sets li { display: flex; gap: var(--s-4); align-items: baseline; min-height: 36px; padding: 6px 0; border-bottom: var(--bw) solid var(--grid-line); }
+.hd-sets .meta { width: 36px; flex: none; font-size: var(--fs-micro); }
+.hd-sets .num { font: 400 var(--fs-body)/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.he { display: grid; gap: var(--s-4); }
+.he > .page-head { padding-bottom: 0; }
+.he input[type="date"] { min-height: 44px; border: 0; border-bottom: var(--bw) solid var(--hairline); background: none; padding: 10px 2px; }
+.he-ex .rule-row { margin-top: var(--s-4); }
+.he-set { display: flex; align-items: center; gap: var(--s-2); padding: 2px 0; }
+.he-set > .meta { width: 36px; flex: none; font-size: var(--fs-micro); }
+.he-set > span[aria-hidden] { color: var(--muted-text); }
+.he-in { flex: 1; min-width: 0; }
+.he-in .input { text-align: center; font-variant-numeric: tabular-nums; }
+.he textarea { width: 100%; min-height: 88px; padding: 10px 2px; background: none; border: 0; border-bottom: var(--bw) solid var(--hairline); resize: vertical; }
+
+/* Plan editor */
+.pe-list { list-style: none; margin: 0; padding: 0; border-top: var(--bw) solid var(--hairline); }
+.pe-row { padding: var(--s-4) 0 var(--s-2); border-bottom: var(--bw) solid var(--hairline); margin: 0; }
+.pe-hd { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; }
+.pe-hd .index { font-size: var(--fs-label); }
+.pe-hd b { font: 500 17px/1.25 var(--font-body); }
+.pe-move { display: flex; gap: var(--s-1); }
+.pe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--s-2) var(--s-3); margin: var(--s-3) 0 var(--s-1); }
+.pe-num { display: grid; gap: 2px; font: 400 var(--fs-micro)/1.2 var(--font-meta); text-transform: uppercase; letter-spacing: var(--track-tiny); color: var(--muted-text); }
+.pe-num .input { font-variant-numeric: tabular-nums; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.pe-add { display: grid; gap: var(--s-3); }
+.pe-add .btn { justify-self: start; }
+.pe-actions { display: grid; gap: var(--s-2); margin-top: var(--s-6); }
+.pe-log { margin-top: var(--s-3); }
+.pe-log > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer;
+  font: 500 var(--fs-label)/1 var(--font-meta); text-transform: uppercase; letter-spacing: var(--track-tiny); color: var(--muted-text); }
+.pe-log ul { list-style: none; margin: 0; padding: 0; border-top: var(--bw) solid var(--hairline); }
+.pe-log li { margin: 0; padding: 10px 0; border-bottom: var(--bw) solid var(--hairline); font-size: var(--fs-small); }
+.pe-log li .meta { display: block; margin-bottom: 2px; }
+
+@media (max-width: 360px) {
+  .swap-custom { grid-template-columns: 1fr; }
+  .xp-stats .stat b { font-size: 19px; }
+  .xr > li { grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s-2); }
+}
+.ex { scroll-margin-top: 72px; }
+.xr-d { text-transform: uppercase; letter-spacing: var(--track-tiny); }
