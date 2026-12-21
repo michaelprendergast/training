@@ -16,11 +16,11 @@
 //   overrides: { 'YYYY-MM-DD': { skip:[type], out:{type: toDate}, in:{type: fromDate}, add:[type] } },
 //   daysOff: ['YYYY-MM-DD'],       personal days off (vacation, or a holiday you take off): not in the office
 //   workHolidays: ['YYYY-MM-DD'],  holidays you work anyway (only used when holidayMode is 'off')
-//   holidayMode: 'office'|'off' }  what a weekday holiday means by default
+//   holidayMode: 'off'|'office' }  what a weekday holiday means by default ('off')
 //
-// Holidays (holidays.js) are always labelled. With holidayMode 'office' (the default) a
-// holiday is planned like any other day until you mark it off (daysOff); with 'off' it is
-// not an office day unless you mark it worked (workHolidays). Days off move leg days to
+// Holidays (holidays.js) are always labelled. With holidayMode 'off' (the default) a
+// holiday is not an office day unless you mark it worked (workHolidays); with 'office' it
+// is planned like any other day until you mark it off (daysOff). Days off move leg days to
 // other days that week. A leg day that still lands on a non-office day is
 // flagged `home: true` (do it at home, move it or skip it).
 
@@ -54,7 +54,7 @@ function norm(cfg) {
     overrides: c.overrides && typeof c.overrides === 'object' ? c.overrides : {},
     daysOff: Array.isArray(c.daysOff) ? c.daysOff : [],
     workHolidays: Array.isArray(c.workHolidays) ? c.workHolidays : [],
-    holidayMode: c.holidayMode === 'off' ? 'off' : 'office',
+    holidayMode: c.holidayMode === 'office' ? 'office' : 'off',
     officeHistory: Array.isArray(c.officeHistory) ? c.officeHistory.filter(h => h && h.from && Array.isArray(h.days)).sort((a, b) => (a.from < b.from ? -1 : 1)) : [],
     ...(c.tz ? { tz: c.tz } : {}),
   };
@@ -426,10 +426,10 @@ export function withWorkHoliday(cfg, dateStr, on = true) {
   if (dayInfo(dateStr, cfg).office !== dayInfo(dateStr, c).office) resetWeek(c, dateStr);
   return c;
 }
-// Default meaning of a weekday holiday: 'office' (plan as usual) or 'off' (no office).
+// Default meaning of a weekday holiday: 'off' (no office, the default) or 'office' (plan as usual).
 export function withHolidayMode(cfg, mode) {
   const c = norm(clone(cfg));
-  c.holidayMode = mode === 'off' ? 'off' : 'office';
+  c.holidayMode = mode === 'office' ? 'office' : 'off';
   return c;
 }
 // Add a session to a day without taking it from anywhere else.

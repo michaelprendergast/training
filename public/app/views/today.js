@@ -54,7 +54,7 @@ export function holNote(info, date, now) {
   if (info.holiday && info.working) return `${info.holiday.name}: you're working ${when === 'today' ? 'today' : 'that day'}, so it's a normal office day.`;
   if (weekend) return info.holiday ? `${info.holiday.name}.` : '';
   const what = info.holiday ? info.holiday.name : 'Day off';
-  return `${what}: no office ${when === 'today' ? 'today' : 'on ' + when}, so no office gym.`;
+  return `${what}: no office ${when === 'today' ? 'today' : 'on ' + when}, so no office gym.${info.holiday ? ' Working it? Mark it in Plan.' : ''}`;
 }
 export const HOME_NOTE = 'No office gym that day. Do it at home with the kettlebell (a home version is coming to the plan), move it to an office day, or skip it.';
 

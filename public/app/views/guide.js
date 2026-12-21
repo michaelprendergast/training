@@ -37,7 +37,7 @@ function settingsHTML() {
   ${office ? `<div class="setting"><div class="lbl"><b>Usual office days</b><span class="note">Leg days go on office days. You can still change a single week from Today or Plan.</span></div>
     <div class="days" role="group" aria-label="Usual office days">${DAYS.map(([k, l]) => `<button type="button" data-set="office" data-v="${k}" aria-pressed="${office.includes(k)}">${l}</button>`).join('')}</div></div>
   <div class="setting"><div class="lbl"><b>Holidays</b><span class="note">Holidays are always labelled. Choose what the plan assumes; you can change any single day in Plan.</span></div>
-    <div class="seg" role="group" aria-label="Holidays">${[['office', 'Plan as usual'], ['off', 'Days off']].map(([k, l]) => `<button type="button" data-set="holidays" data-v="${k}" aria-pressed="${(schedCfg().holidayMode === 'off' ? 'off' : 'office') === k}">${l}</button>`).join('')}</div></div>` : ''}
+    <div class="seg" role="group" aria-label="Holidays">${[['off', 'Days off'], ['office', 'Plan as usual']].map(([k, l]) => `<button type="button" data-set="holidays" data-v="${k}" aria-pressed="${(schedCfg().holidayMode === 'office' ? 'office' : 'off') === k}">${l}</button>`).join('')}</div></div>` : ''}
   <div class="setting"><div class="lbl"><b>Your data</b><span class="note">Download everything as a JSON file: workouts, benchmarks, goals, notes and settings, including your plan.</span></div>
     <button type="button" class="btn btn-secondary btn-block" data-act="export">Download my data</button></div>
   <div class="setting"><div class="lbl"><b>Access key</b><span class="note">Stored on this device only. Use this if you changed the key.</span></div>
