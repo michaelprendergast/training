@@ -8,10 +8,11 @@ import { rerender } from '../router.js';
 import * as sc from '../schedule.js';
 import { esc, monday, addDays, parse, pad, toast } from '../util.js';
 import { nowStr, cfgNow, name, marker, statusWord, dayShort, dayLong, dateShort, monthName, isoWeek,
-  pickerHTML, handleScheduleAct, officeHTML } from './today.js';
+  pickerHTML, handleScheduleAct, officeHTML, holLabel, holNote, HOME_NOTE, workoutPickerHTML, changedHTML } from './today.js';
 
 export const nav = 'calendar';
 let picker = null;
+let woDate = null;
 let shownNow = '';
 let feed = null; // { url, webcal } once fetched
 
@@ -36,17 +37,31 @@ function itemRow(it, date, now) {
   } else if (it.status === 'done') {
     acts.push(`<a class="sc-btn sc-btn-text" href="#history">View in log</a>`);
   }
-  const note = it.status === 'moved-out' ? `Moved to ${dayLong(it.to)}` : it.from ? `Moved from ${dayLong(it.from)}` : it.extra ? 'Extra' : statusWord(it);
+  const note = it.status === 'moved-out' ? `Moved to ${dayLong(it.to)}` : it.from ? `Moved from ${dayLong(it.from)}` : it.added ? 'Added' : it.extra ? 'Extra' : statusWord(it);
   return `<li class="sc-item is-${esc(it.status)}" data-type="${esc(t)}">
-    <span class="sc-v">${marker(it)} <span class="sc-name">${esc(s.name)}</span><small>${esc(note)}${it.status === 'planned' || it.status === 'missed' ? ' · ' + esc(s.where) + ' · ' + s.mins + ' min' : ''}</small></span>
+    <span class="sc-v">${marker(it)} <span class="sc-name">${esc(s.name)}</span><small>${esc(note)}${it.status === 'planned' || it.status === 'missed' ? ' · ' + (it.home ? 'At home' : esc(s.where)) + ' · ' + s.mins + ' min' : ''}</small>${it.home && it.status === 'planned' ? `<small class="sc-home">${esc(HOME_NOTE)}</small>` : ''}</span>
     <span class="sc-acts">${acts.join('')}</span></li>`;
 }
 
 function dayBlock(d, now) {
-  const isToday = d.date === now;
-  return `<section class="sc-day${isToday ? ' is-today' : ''}" aria-label="${esc(dayLong(d.date))}">
-    <p class="sc-rule"><span>${esc(isToday ? 'Today · ' + dayShort(d.date) : dayLong(d.date))}</span><span>${esc(dateShort(d.date).split(' ').slice(1).join(' '))}</span></p>
+  const isToday = d.date === now, info = d.info || {}, hol = holLabel(info);
+  const weekday = !['Sat', 'Sun'].includes(dayShort(d.date));
+  const future = d.date >= now;
+  const acts = [];
+  if (future) acts.push(`<button class="sc-btn sc-btn-text" data-act="wo-open" data-date="${esc(d.date)}">${isToday ? 'Work out today' : 'Add workout'}</button>`);
+  if (future && weekday) {
+    if (info.holiday && !info.working) acts.push(`<button class="sc-btn sc-btn-text" data-act="workhol" data-date="${esc(d.date)}" data-on="1">I'm working this day</button>`);
+    else if (info.holiday && info.working) acts.push(`<button class="sc-btn sc-btn-text" data-act="workhol" data-date="${esc(d.date)}" data-on="0">Take the holiday off</button>`);
+    else if (info.dayOff) acts.push(`<button class="sc-btn sc-btn-text" data-act="dayoff" data-date="${esc(d.date)}" data-on="0">Not a day off</button>`);
+    else acts.push(`<button class="sc-btn sc-btn-text" data-act="dayoff" data-date="${esc(d.date)}" data-on="1">Day off</button>`);
+  }
+  const hn = holNote(info, d.date, now);
+  return `<section class="sc-day${isToday ? ' is-today' : ''}${hol ? ' is-hol' : ''}" aria-label="${esc(dayLong(d.date) + (hol ? ', ' + hol : ''))}">
+    <p class="sc-rule"><span>${esc(isToday ? 'Today · ' + dayShort(d.date) : dayLong(d.date))}${hol ? ` · <em class="sc-holname">${esc(hol)}</em>` : ''}</span><span>${esc(dateShort(d.date).split(' ').slice(1).join(' '))}</span></p>
+    ${hn ? `<p class="sc-hol">${esc(hn)}</p>` : ''}
     ${d.items.length ? `<ul class="sc-items">${d.items.map(it => itemRow(it, d.date, now)).join('')}</ul>` : '<p class="sc-rest">Rest</p>'}
+    ${acts.length ? `<div class="sc-dayacts">${acts.join('')}</div>` : ''}
+    ${woDate === d.date ? '<div class="sc-wo-slot"></div>' : ''}
   </section>`;
 }
 
@@ -71,8 +86,9 @@ function weekView(p, now, cfg) {
     </div>
     ${wk !== monday(now) ? `<p class="sc-center"><a class="sc-link" href="${q({ w: monday(now) })}">Back to this week</a></p>` : ''}
     ${end >= now ? officeHTML(wk, cfg, { prompt: false }) : ''}
+    ${changedHTML()}
     ${picker ? pickerHTML(picker, cfg, now) : ''}
-    ${days.map(d => dayBlock(d, now)).join('')}`;
+    ${days.map(d => dayBlock(d, now).replace('<div class="sc-wo-slot"></div>', workoutPickerHTML(d.date, cfg, now))).join('')}`;
 }
 
 function monthView(p, now, cfg) {
@@ -91,13 +107,15 @@ function monthView(p, now, cfg) {
   const cells = weeks.flat().map(d => {
     const inMonth = d.date.slice(0, 7) === m;
     if (inMonth) doneCount += d.items.filter(i => i.status === 'done').length;
-    const cls = ['sc-mcell', inMonth ? '' : 'is-out', d.date === now ? 'is-today' : '', d.date === sel ? 'is-sel' : '', d.items.some(i => i.status === 'done') ? 'is-done' : ''].filter(Boolean).join(' ');
-    const label = `${dayLong(d.date)} ${parse(d.date).getDate()}: ${d.items.length ? d.items.map(i => name(i.type) + ' ' + statusWord(i).toLowerCase()).join(', ') : 'rest'}`;
+    const hol = holLabel(d.info);
+    const cls = ['sc-mcell', inMonth ? '' : 'is-out', d.date === now ? 'is-today' : '', d.date === sel ? 'is-sel' : '', d.items.some(i => i.status === 'done') ? 'is-done' : '', hol ? 'is-hol' : ''].filter(Boolean).join(' ');
+    const label = `${dayLong(d.date)} ${parse(d.date).getDate()}${hol ? ', ' + hol : ''}: ${d.items.length ? d.items.map(i => name(i.type) + ' ' + statusWord(i).toLowerCase()).join(', ') : 'rest'}`;
     const doneType = d.items.find(i => i.status === 'done')?.type;
     return `<a class="${cls}" href="${q({ view: 'month', m, d: d.date })}"${d.date === now ? ' aria-current="date"' : ''} aria-label="${esc(label)}"${doneType ? ` data-type="${esc(doneType)}"` : ''}>
-      <span class="sc-mn">${parse(d.date).getDate()}</span><span class="sc-cm">${d.items.map(marker).join('')}</span></a>`;
+      <span class="sc-mn">${parse(d.date).getDate()}</span><span class="sc-cm">${d.items.map(marker).join('')}</span>${hol ? '<span class="sc-mhol" aria-hidden="true"></span>' : ''}</a>`;
   }).join('');
-  const selDay = sel ? weeks.flat().find(d => d.date === sel) || { date: sel, items: sc.plannedFor(sel, cfg, state.sessions, now) } : null;
+  const selDay = sel ? weeks.flat().find(d => d.date === sel) || { date: sel, items: sc.plannedFor(sel, cfg, state.sessions, now), info: sc.dayInfo(sel, cfg) } : null;
+  const hols = weeks.flat().filter(d => d.date.slice(0, 7) === m && d.info && d.info.holiday);
   return `
     <div class="sc-pager">
       <a class="sc-btn sc-btn-secondary sc-btn-icon" href="${q({ view: 'month', m: mStr(prev) })}" aria-label="Previous month">‹</a>
@@ -108,9 +126,11 @@ function monthView(p, now, cfg) {
       ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span class="sc-mh" aria-hidden="true">${x[0]}</span>`).join('')}
       ${cells}
     </div>
-    <p class="sc-legend"><span>${marker({ type: 'leg-a', status: 'done' })} Done</span><span>${marker({ type: 'leg-a', status: 'planned' })} Planned</span><span>${marker({ type: 'leg-a', status: 'skipped' })} Skipped</span></p>
+    <p class="sc-legend"><span>${marker({ type: 'leg-a', status: 'done' })} Done</span><span>${marker({ type: 'leg-a', status: 'planned' })} Planned</span><span>${marker({ type: 'leg-a', status: 'skipped' })} Skipped</span>${hols.length ? '<span><span class="sc-mhol sc-mhol-key" aria-hidden="true"></span> Holiday</span>' : ''}</p>
+    ${hols.length ? `<p class="sc-note">${esc(hols.map(d => d.info.holiday.name + ' ' + parse(d.date).getDate()).join(' · '))}</p>` : ''}
+    ${changedHTML()}
     ${picker ? pickerHTML(picker, cfg, now) : ''}
-    ${selDay ? dayBlock(selDay, now) : ''}`;
+    ${selDay ? dayBlock(selDay, now).replace('<div class="sc-wo-slot"></div>', workoutPickerHTML(selDay.date, cfg, now)) : ''}`;
 }
 
 function feedHTML() {
@@ -130,7 +150,7 @@ export function render(_name, params) {
     <header class="sc-head"><h1 class="sc-h">Plan</h1>${tabs(view, now)}</header>
     ${view === 'month' ? monthView(p, now, cfg) : weekView(p, now, cfg)}
     ${feedHTML()}
-    <p class="sc-note">Leg days follow your office days. Soccer stays on Tuesday and the ride on the weekend. Moving or skipping never breaks anything.</p>
+    <p class="sc-note">Leg days follow your office days. Holidays and days off aren't office days, so leg days move around them. Soccer stays on Tuesday and the ride on the weekend. Moving or skipping never breaks anything.</p>
   </div>`;
 }
 
@@ -154,7 +174,9 @@ export function mount(root, signal) {
       try { await navigator.clipboard.writeText(feed.url); toast('Link copied'); } catch (err) { toast('Copy didn\'t work. Press and hold the link instead.', true); }
       return;
     }
-    const ctx = { now: shownNow, setPicker: v => { picker = v; rerender(true); if (v) requestAnimationFrame(() => document.querySelector('.sc-picker')?.scrollIntoView({ block: 'nearest' })); } };
+    const ctx = { now: shownNow,
+      setPicker: v => { picker = v; woDate = null; rerender(true); if (v) requestAnimationFrame(() => document.querySelector('.sc-picker')?.scrollIntoView({ block: 'nearest' })); },
+      setWo: (d, quiet) => { woDate = d; picker = null; if (quiet) return; rerender(true); if (d) requestAnimationFrame(() => document.querySelector('.sc-wo')?.scrollIntoView({ block: 'nearest' })); } };
     if (handleScheduleAct(b, ctx)) e.preventDefault();
   }, { signal });
 }

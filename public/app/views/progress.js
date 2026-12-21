@@ -2,7 +2,7 @@
 import { S, TESTS } from '../plan.js';
 import { state, add, put, patch, remove, isOnline, getConfig, setConfig, subscribe } from '../store.js';
 import { esc, nice, today, monday, addDays, parse, toast, confirmTap, plural } from '../util.js';
-import { streakWeeks, weekDone, totals, allPrs, bestSets, e1rmSeries, exercise, testSeries, bodyWeight, WEEK_TARGET, WEEK_OK } from '../stats.js';
+import { streakWeeks, weekDone, totals, allPrs, bestSets, e1rmSeries, exercise, testSeries, bodyWeight, loggedExercises, chrono, WEEK_TARGET, WEEK_OK } from '../stats.js';
 import { ACHIEVEMENTS, earned, newlyEarned } from '../achievements.js';
 import { shareWeek } from '../share.js';
 import { current as currentRoute } from '../router.js';
@@ -129,7 +129,7 @@ function strength() {
     const gain = last.value - first.value;
     const note = series.length < 2 ? 'Log it once more to see a trend.'
       : gain > 0 ? `+${gain} lb since ${short(first.date)}` : gain === 0 ? `Holding steady since ${short(first.date)}` : `${gain} lb since ${short(first.date)}`;
-    return `<li class="pg-lift"><div class="pg-lift__hd"><span>${esc(e.name)}</span><span class="pg-num">${best} <small>lb est. max</small></span></div>
+    return `<li class="pg-lift"><div class="pg-lift__hd"><a class="pg-link" href="#exercise?id=${encodeURIComponent(id)}">${esc(e.name)}</a><span class="pg-num">${best} <small>lb est. max</small></span></div>
       ${spark(series.map(p => ({ date: p.date, v: p.value })), { label: `${e.name} estimated max over time` })}
       <p class="${gain > 0 ? 'pg-gain' : 'pg-muted'}">${esc(note)}</p></li>`;
   });
@@ -141,11 +141,11 @@ function strength() {
 function records() {
   const prs = allPrs(state.sessions).slice(0, 8);
   const list = prs.length
-    ? `<ul class="pg-ledger">${prs.map(p => `<li><span class="pg-ledger__k">${esc(short(p.date))}</span><span class="pg-ledger__v">${esc(p.label)}</span><span class="pg-tag pg-ty-${esc(p.type)}">${esc(kindLabel(p.kind))}</span></li>`).join('')}</ul>`
+    ? `<ul class="pg-ledger">${prs.map(p => `<li><span class="pg-ledger__k">${esc(short(p.date))}</span>${S[p.exId] ? `<span class="pg-ledger__v">${esc(p.label)}</span>` : `<a class="pg-ledger__v pg-link" href="#exercise?id=${encodeURIComponent(p.exId)}">${esc(p.label)}</a>`}<span class="pg-tag pg-ty-${esc(p.type)}">${esc(kindLabel(p.kind))}</span></li>`).join('')}</ul>`
     : '<p class="pg-empty">Records appear when you beat a number from a previous session: more weight, more reps at the same weight, or a longer ride.</p>';
-  const bests = Object.values(S).flatMap(d => d.ex || []).filter(e => !e.unit).map(e => [e, bestSets(e.id, state.sessions)]).filter(([, b]) => b?.maxW);
+  const bests = loggedExercises(state.sessions).filter(x => x.weighted).map(x => [x, bestSets(x.id, state.sessions)]).filter(([, b]) => b?.maxW);
   const table = bests.length ? `<details class="pg-more"><summary>Best set for every lift</summary><ul class="pg-ledger">${bests.map(([e, b]) =>
-    `<li><span class="pg-ledger__v">${esc(e.name)}</span><span class="pg-ledger__d">${fmt(b.maxW.w)} lb × ${b.maxW.r}${b.maxE ? ` · est. ${b.maxE.value}` : ''}</span></li>`).join('')}</ul></details>` : '';
+    `<li><a class="pg-ledger__v pg-link" href="#exercise?id=${encodeURIComponent(e.id)}">${esc(e.name)}</a><span class="pg-ledger__d">${fmt(b.maxW.w)} lb × ${b.maxW.r}${b.maxE ? ` · est. ${b.maxE.value}` : ''}</span></li>`).join('')}</ul></details>` : '';
   return section('Recent records', list + table);
 }
 const kindLabel = k => ({ weight: 'Heaviest', reps: 'Reps', e1rm: 'Est. max', watts: 'Power', duration: 'Longest', distance: 'Distance', minutes: 'Minutes' }[k] || 'Record');
@@ -206,6 +206,50 @@ function goalForm(open) {
   </form></details>`;
 }
 
+// Every exercise ever logged, including swaps and custom ones, each linking to its history.
+function exercisesIndex() {
+  const list = loggedExercises(state.sessions);
+  if (!list.length) return section('All exercises', '<p class="pg-empty">Every exercise you log gets its own history page with charts and every set. They appear here after your first workout.</p>');
+  const arrow = t => (t > 0 ? '<span class="pg-gain" aria-label="up">↑</span>' : t < 0 ? '<span class="pg-muted" aria-label="down">↓</span>' : '<span class="pg-muted" aria-label="same">→</span>');
+  return section('All exercises', `<ul class="pg-ledger pg-exlist">${list.map(x => `<li><a class="pg-ledger__v pg-link" href="#exercise?id=${encodeURIComponent(x.id)}">${esc(x.name)}<small>${plural(x.n, 'session')}</small></a><span class="pg-ledger__d">${esc(short(x.last))}</span>${x.n > 1 ? arrow(x.trend) : '<span class="pg-muted" aria-hidden="true"> </span>'}</li>`).join('')}</ul>
+    <p class="pg-sub">The arrow compares your last two sessions of each exercise.</p>`, `<small>${list.length}</small>`);
+}
+
+// The whole history: first date, totals, a scrollable year heatmap, milestones with dates.
+function record() {
+  const list = chrono(state.sessions);
+  if (!list.length) return '';
+  const first = list[0].date, t = totals(state.sessions);
+  const end = monday(today()), weeks = 53, start = addDays(end, -7 * (weeks - 1));
+  const byDate = {};
+  for (const s of state.sessions) if (s.date >= start) (byDate[s.date] ||= []).push(s.type);
+  let cols = '', months = '';
+  let lastMonth = '', lastLabel = -9;
+  for (let w = 0; w < weeks; w++) {
+    const wk = addDays(start, w * 7), m = addDays(wk, 6).slice(0, 7);
+    const label = m !== lastMonth && w - lastLabel >= 3;
+    months += `<span class="pg-year__m">${label ? esc(parse(m + '-01').toLocaleDateString(undefined, { month: 'short' })) : ''}</span>`;
+    if (label) lastLabel = w;
+    lastMonth = m;
+    let col = '';
+    for (let d = 0; d < 7; d++) {
+      const date = addDays(wk, d), types = byDate[date] || [];
+      col += `<span class="pg-heat__c ${types.length ? 'is-done pg-ty-' + esc(types[0]) : date > today() ? 'is-future' : ''}${date === today() ? ' is-today' : ''}" title="${esc(nice(date))}${types.length ? ': ' + esc(types.map(x => S[x]?.name || x).join(', ')) : ''}"></span>`;
+    }
+    cols += `<span class="pg-year__w">${col}</span>`;
+  }
+  const yearCount = state.sessions.filter(s => s.date >= start).length;
+  const got = earned(state.sessions, state.tests).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const hours = Math.round(t.minutes / 6) / 10;
+  return section('Your record', `<div class="pg-stats">
+      <div><b>${t.sessions}</b><span>sessions since ${esc(short(first))}</span></div>
+      <div><b>${hours}</b><span>hours trained</span></div>
+      <div><b>${fmt(Math.round(t.volumeLb / 100) / 10)}k</b><span>lb lifted</span></div></div>
+    <div class="pg-year" tabindex="0" role="img" aria-label="${yearCount} sessions in the last 12 months"><div class="pg-year__months" aria-hidden="true">${months}</div><div class="pg-year__grid">${cols}</div></div>
+    ${got.length ? `<details class="pg-more"><summary>${plural(got.length, 'milestone')} earned, with dates</summary><ul class="pg-ledger">${got.map(a => `<li><span class="pg-ledger__k">${esc(short(a.date))}</span><span class="pg-ledger__v">${esc(a.title)}</span><span class="pg-ledger__d">${esc(a.date.slice(0, 4))}</span></li>`).join('')}</ul></details>` : ''}
+    <p class="pg-sub">Every workout is kept, and records and milestones are worked out from that full history, so they stay as long as your workouts do. <a class="pg-link" href="#history">Browse the log</a> · <a class="pg-link" href="#guide">Download my data</a></p>`, '<small>All time</small>');
+}
+
 function milestones() {
   const got = Object.fromEntries(earned(state.sessions, state.tests).map(a => [a.id, a]));
   const n = Object.keys(got).length;
@@ -248,8 +292,10 @@ export function render() {
   ${strength()}
   ${records()}
   ${consistency()}
+  ${exercisesIndex()}
   ${milestones()}
   ${benchmarks()}
+  ${record()}
   </div>`;
 }
 
@@ -262,6 +308,8 @@ export function refresh() {
 const fld = (f, n) => f.elements.namedItem(n);
 
 export function mount(root, signal) {
+  // The year calendar opens on the latest weeks; scroll left for older ones.
+  root.querySelectorAll('.pg-year').forEach(el => { el.scrollLeft = el.scrollWidth; });
   root.addEventListener('change', e => {
     const f = e.target.closest('form[data-form="goal"]');
     if (!f || e.target.name !== 'preset') return;

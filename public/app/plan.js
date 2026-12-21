@@ -71,3 +71,112 @@ export const WEEK_TEMPLATE = { mon: [], tue: ['soccer'], wed: ['upper'], thu: ['
 
 // Weekly targets used by the Today chips. Leg A and Leg B both count toward legs.
 export const TARGETS = { legs: 2, upper: 1, ride: 1, soccer: 1 };
+
+// ---- Exercise catalog, swaps and the editable plan ----------------------------------------
+// Alternatives offered by "Swap" in a session. A swapped exercise is logged under its own id,
+// so its history stays separate. Ids here must never be reused for a different exercise.
+export const CATALOG = {
+ 'ssb-squat':{name:'Safety bar squat',inc:10,lo:5,hi:8,
+  how:['Handles in front, pad on your upper back: no shoulder reach needed.','Brace, sit down between your hips, knees following your toes.','Drive up through mid-foot, chest up.'],avoid:['Letting the bar tip you forward','Cutting depth short']},
+ 'hack-squat':{name:'Hack squat',inc:10,lo:6,hi:10,
+  how:['Back flat against the pad, feet shoulder width in the middle of the platform.','Lower until your thighs are about parallel or a bit deeper.','Press through your whole foot, stop just short of locking your knees.'],avoid:['Heels lifting','Hips peeling off the pad at the bottom']},
+ 'goblet-squat':{name:'Goblet squat',inc:5,lo:8,hi:12,
+  how:['Hold a dumbbell or kettlebell at your chest, elbows down.','Sit down between your hips, chest tall.','Elbows brush the inside of your knees at the bottom, then stand.'],avoid:['Rounding forward','Knees caving in']},
+ 'db-rdl':{name:'Dumbbell Romanian deadlift',inc:5,lo:8,hi:10,note:'Weight is per dumbbell.',
+  how:['Dumbbells at your thighs, knees soft.','Push your hips straight back, dumbbells close to your legs.','Lower to a strong hamstring stretch with a flat back, then squeeze your glutes to stand.'],avoid:['Squatting it down','Rounding your back']},
+ 'back-ext':{name:'45-degree back extension',inc:5,lo:10,hi:15,note:'Hold a plate for weight, or leave the weight blank for bodyweight.',
+  how:['Pad just below your hip bones, feet locked in.','Hinge down with a flat back until you feel your hamstrings.','Squeeze your glutes to come up to a straight line, not past it.'],avoid:['Over-arching at the top','Rushing the lowering']},
+ 'deadlift':{name:'Barbell deadlift',inc:10,lo:3,hi:6,
+  how:['Mid-foot under the bar, shins a couple of inches away.','Grip just outside your legs, hips down, chest up, lats tight.','Push the floor away and stand tall, bar close the whole way.'],avoid:['Jerking the bar','Rounding your back','Leaning back at the top']},
+ 'reverse-lunge':{name:'Reverse lunge',inc:5,lo:8,hi:10,each:true,note:'Weight is per dumbbell.',
+  how:['Dumbbells at your sides.','Step one foot back and lower your back knee toward the floor.','Push through your front heel to return. Do all reps on one side, then switch.'],avoid:['Front knee caving in','Leaning far forward']},
+ 'split-squat':{name:'Split squat',inc:5,lo:8,hi:10,each:true,note:'Weight is per dumbbell. Back foot on the floor.',
+  how:['Long split stance, back heel up.','Drop your back knee straight down, front shin fairly upright.','Push up through your front foot. All reps on one side, then switch.'],avoid:['Bouncing out of the bottom']},
+ 'walking-lunge':{name:'Walking lunge',inc:5,lo:8,hi:12,each:true,note:'Weight is per dumbbell.',
+  how:['Dumbbells at your sides, long steps forward.','Lower your back knee toward the floor each step.','Drive through the front foot into the next step.'],avoid:['Short choppy steps','Front knee caving in']},
+ 'smith-calf':{name:'Smith machine calf raise',inc:10,lo:10,hi:15,
+  how:['Balls of your feet on a plate or step, bar across your upper back.','Lower all the way into a stretch.','Rise as high as you can and pause for a second.'],avoid:['Bouncing half reps']},
+ 'sl-calf':{name:'Single-leg calf raise',inc:5,lo:10,hi:15,each:true,note:'Hold a dumbbell on the working side.',
+  how:['One foot on a step, heel hanging off, hand on something for balance.','Lower into a full stretch.','Rise high, pause, lower slowly.'],avoid:['Rushing the reps']},
+ 'ball-curl':{name:'Stability ball leg curl',unit:'bw',lo:8,hi:15,
+  how:['Lie on your back, heels on the ball, hips lifted.','Curl the ball toward you, keeping your hips up.','Roll it back out slowly.'],avoid:['Hips dropping']},
+ 'nordic':{name:'Nordic curl lowers',unit:'bw',lo:3,hi:6,
+  how:['Kneel with your ankles anchored.','Keep your hips straight and lower your body forward as slowly as you can.','Catch yourself with your hands and push back up.'],avoid:['Bending at the hips']},
+ 'neg-pullup':{name:'Negative pull-up',unit:'bw',lo:3,hi:5,
+  how:['Jump or step to the top position, chin over the bar.','Lower yourself under control over 3 to 5 seconds.','Reset and repeat.'],avoid:['Dropping the last half']},
+ 'lat-pulldown':{name:'Lat pulldown',inc:5,lo:8,hi:12,
+  how:['Grip a bit wider than your shoulders.','Pull your shoulders down first, then the bar to your upper chest.','Return slowly to a full stretch.'],avoid:['Leaning way back','Yanking with momentum']},
+ 'incline-pushup':{name:'Incline push-up',unit:'bw',lo:8,hi:15,
+  how:['Hands on a bench or counter, body in one straight line.','Lower your chest to the edge, elbows about 45 degrees.','Press away.'],avoid:['Hips sagging']},
+ 'db-row':{name:'One-arm dumbbell row',inc:5,lo:8,hi:12,each:true,
+  how:['One hand and knee on a bench.','Pull the dumbbell toward your hip.','Lower with control.'],avoid:['Twisting to heave it up']},
+ 'band-row':{name:'Band row',unit:'band',lo:12,hi:20,
+  how:['Anchor the band at chest height.','Pull your elbows back, squeezing your shoulder blades.','Return slowly.'],avoid:['Shrugging']},
+ 'kb-deadlift':{name:'Kettlebell deadlift',inc:0,lo:10,hi:15,
+  how:['Bell between your feet.','Hinge back, grab it, flat back.','Stand tall by driving your hips forward.'],avoid:['Squatting it up','Rounding your back']},
+ 'side-plank':{name:'Side plank',unit:'sec',lo:20,hi:40,each:true,
+  how:['Elbow under your shoulder, body in a straight line.','Lift your hips and hold.'],avoid:['Hips sagging']},
+ 'dead-bug':{name:'Dead bug',unit:'bw',lo:6,hi:10,each:true,
+  how:['On your back, arms up, knees over hips.','Lower the opposite arm and leg slowly while keeping your lower back down.','Return and switch sides.'],avoid:['Lower back arching off the floor']},
+};
+const ALTS = {
+ squat:['ssb-squat','hack-squat','goblet-squat'], rdl:['db-rdl','back-ext'], bss:['reverse-lunge','split-squat'], calf:['smith-calf','sl-calf'],
+ press:['hack-squat','goblet-squat'], trap:['deadlift','rdl'], step:['walking-lunge','reverse-lunge'], curl:['ball-curl','nordic'],
+ pullup:['neg-pullup','lat-pulldown'], pushup:['incline-pushup'], row:['db-row','band-row'], swing:['kb-deadlift'], plank:['side-plank','dead-bug'],
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+const LIFT_DEFAULTS = { sets: 3, lo: 8, hi: 12, rest: 90, inc: 5, how: [], avoid: [] };
+// Snapshot of the built-in plan, taken before any of Michael's edits are applied.
+export const DEFAULT_PLAN = clone(S);
+const BASE = {};
+for (const def of Object.values(DEFAULT_PLAN)) for (const e of def.ex || []) BASE[e.id] = e;
+for (const [id, alts] of Object.entries(ALTS)) if (BASE[id]) BASE[id].alts = alts;
+for (const def of Object.values(S)) for (const e of def.ex || []) if (ALTS[e.id]) e.alts = ALTS[e.id];
+for (const [id, e] of Object.entries(CATALOG)) e.id = id;
+let CUSTOM = {};   // custom exercises: config 'plan'.custom, plus names carried on sessions (exInfo)
+
+export const slugId = name => 'c-' + String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+export function registerCustom(map) { for (const [id, v] of Object.entries(map || {})) if (v && v.name && !BASE[id] && !CATALOG[id]) CUSTOM[id] = { ...CUSTOM[id], ...v, id }; }
+// Names for exercises logged on sessions that aren't in the catalog (older custom ones).
+export function registerSessionNames(sessions) { for (const s of sessions || []) if (s && s.exInfo) registerCustom(s.exInfo); }
+const pretty = id => String(id).replace(/^c-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
+
+// Any exercise by id: what the current plan uses, else built-in, catalog or custom. Never null
+// for an id that has been logged: unknown ids fall back to a plain weighted lift with a readable name.
+export function exerciseDef(id, { strict = false } = {}) {
+  for (const def of Object.values(S)) { const e = (def.ex || []).find(x => x.id === id); if (e) return e; }
+  const b = BASE[id] || CATALOG[id] || CUSTOM[id];
+  if (b) return { ...LIFT_DEFAULTS, ...b, id };
+  return strict ? null : { ...LIFT_DEFAULTS, id, name: pretty(id), unknown: true };
+}
+export const isBuiltIn = id => !!(BASE[id] || CATALOG[id]);
+// Everything that can be added to a session: built-in plan exercises, the catalog, custom ones.
+export function allExercises() {
+  const seen = new Set(), out = [];
+  for (const e of [...Object.values(BASE), ...Object.values(CATALOG), ...Object.values(CUSTOM)]) if (!seen.has(e.id)) { seen.add(e.id); out.push({ ...LIFT_DEFAULTS, ...e }); }
+  return out;
+}
+// Swap choices for an exercise: its listed alternatives, then other exercises of the session type.
+export function altsFor(id) { return (BASE[id]?.alts || exerciseDef(id).alts || []).map(a => exerciseDef(a)); }
+
+// Editable plan. config 'plan' = { types: { 'leg-a': { ex: [{ id, sets, lo, hi, rest, inc }] } }, custom: {...}, log: [{date, summary}] }
+// Applied in place onto S so every module keeps reading S[type].ex.
+const EDITABLE = ['sets', 'lo', 'hi', 'rest', 'inc'];
+export function planEntry(e) { const o = { id: e.id }; for (const k of EDITABLE) if (e[k] !== undefined && e[k] !== '') o[k] = Number(e[k]); return o; }
+export function applyPlan(cfg) {
+  CUSTOM = {};
+  registerCustom(cfg?.custom);
+  for (const [t, def] of Object.entries(DEFAULT_PLAN)) {
+    if (def.kind !== 'lift') continue;
+    const o = cfg?.types?.[t];
+    const list = o && Array.isArray(o.ex) && o.ex.length ? o.ex : null;
+    S[t].ex = list
+      ? list.filter(x => x && x.id).map(x => { const b = BASE[x.id] || CATALOG[x.id] || CUSTOM[x.id] || { name: x.name || pretty(x.id) };
+          const e = { ...LIFT_DEFAULTS, ...clone(b), id: x.id };
+          for (const k of EDITABLE) if (isFinite(x[k])) e[k] = Number(x[k]);
+          if (ALTS[x.id]) e.alts = ALTS[x.id];
+          return e; })
+      : clone(def.ex).map(e => (ALTS[e.id] ? { ...e, alts: ALTS[e.id] } : e));
+  }
+}
+export const isEdited = (cfg, t) => !!(cfg?.types?.[t]?.ex?.length);

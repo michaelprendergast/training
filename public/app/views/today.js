@@ -39,6 +39,65 @@ export function marker(it) {
 }
 export const statusWord = it => ({ done: 'Done', planned: 'Planned', missed: 'Didn\'t happen', skipped: 'Skipped', 'moved-out': 'Moved' })[it.status] || '';
 
+// Holidays and days off. holLabel: short text for a day, or ''.
+export function holLabel(info) {
+  if (!info) return '';
+  if (info.holiday) return info.holiday.name.replace(/ \(observed\)/, ' (obs.)');
+  return info.dayOff ? 'Day off' : '';
+}
+// One line saying what a holiday or day off means for the plan.
+export function holNote(info, date, now) {
+  if (!info || (!info.holiday && !info.dayOff)) return '';
+  const when = date === now ? 'today' : dayLong(date);
+  const weekend = ['Sat', 'Sun'].includes(dayShort(date));
+  if (info.holiday && info.working) return `${info.holiday.name}: you're working ${when === 'today' ? 'today' : 'that day'}, so it's a normal office day.`;
+  if (weekend) return info.holiday ? `${info.holiday.name}.` : '';
+  const what = info.holiday ? info.holiday.name : 'Day off';
+  return `${what}: no office ${when === 'today' ? 'today' : 'on ' + when}, so no office gym.`;
+}
+export const HOME_NOTE = 'No office gym that day. Do it at home with the kettlebell (a home version is coming to the plan), move it to an office day, or skip it.';
+
+// "Work out today anyway" / "Add a workout": pick a kind of session for a day.
+const FAM_LABEL = { legs: 'Lower body', upper: 'Upper body', ride: 'Ride', run: 'Run-walk', soccer: 'Soccer or other cardio' };
+export function workoutPickerHTML(date, cfg, now) {
+  const isToday = date === now;
+  const opts = sc.FAMILIES.map(f => {
+    const r = sc.withWorkout(cfg, f, date, state.sessions, now);
+    const t = r.type, s = S[t];
+    const what = r.changes[0] && r.changes[0].kind === 'already' ? 'Already planned'
+      : r.changes[0] && r.changes[0].kind === 'moved' ? 'Moves from ' + (r.changes[0].from === now ? 'today' : dayShort(r.changes[0].from))
+      : 'Extra session';
+    const sub = f === 'legs' ? `${s.name}${sc.dayInfo(date, cfg).office ? ' · office gym' : ' · at home'}` : f === 'soccer' ? 'Logs as soccer' : s.name;
+    return `<button class="sc-wo-btn" data-act="wo-pick" data-fam="${f}" data-date="${esc(date)}" data-type="${esc(t)}">
+      <span class="sc-wo-n">${marker({ type: t, status: 'planned' })} ${esc(FAM_LABEL[f])}</span>
+      <span class="sc-db">${esc(sub)}</span><span class="sc-db">${esc(what)}</span></button>`;
+  }).join('');
+  return `<div class="sc-picker sc-wo" role="group" aria-label="${isToday ? 'Work out today' : 'Add a workout on ' + esc(dayLong(date))}">
+    <p class="sc-label">${isToday ? 'What do you want to do today?' : 'Add a workout on ' + esc(dayLong(date))}</p>
+    <div class="sc-wo-grid">${opts}</div>
+    <p class="sc-note">The rest of the week moves around it. You can undo.</p>
+    <button class="sc-btn sc-btn-text" data-act="wo-cancel">Cancel</button></div>`;
+}
+
+// What a re-plan changed, in words.
+export function changeText(changes, now) {
+  const when = d => (d === now ? 'today' : dayShort(d));
+  const cap = w => w[0].toUpperCase() + w.slice(1);
+  return changes.map(ch => {
+    if (ch.kind === 'already') return `${name(ch.type)} is already planned ${ch.date === now ? 'today' : 'on ' + dayLong(ch.date)}.`;
+    if (ch.kind === 'added') return `${name(ch.type)} added ${ch.date === now ? 'today' : 'on ' + dayLong(ch.date)}.`;
+    return `${name(ch.type)} moved from ${when(ch.from)} to ${when(ch.to)}.${ch.fromEmpty ? ` ${cap(when(ch.from))} is now a rest day.` : ''}`;
+  }).join(' ');
+}
+
+// The last re-plan, so it can be shown with Undo on Today and Plan.
+let lastChange = null; // { text, prev, at }
+export function changedHTML() {
+  if (!lastChange || Date.now() - lastChange.at > 10 * 60 * 1000) { lastChange = null; return ''; }
+  return `<section class="sc-changed" role="status"><p><b>Week updated.</b> ${esc(lastChange.text)}</p>
+    <div class="sc-row">${lastChange.prev ? '<button class="sc-btn sc-btn-secondary sc-btn-sm" data-act="wo-undo">Undo</button>' : ''}<button class="sc-btn sc-btn-text" data-act="wo-dismiss">OK</button></div></section>`;
+}
+
 // Day picker used for "Move": the next 7 days from `start`, showing what's already there.
 export function pickerHTML(p, cfg, now) {
   const days = sc.upcoming(now, cfg, state.sessions, 8).filter(d => d.date !== p.from);
@@ -57,6 +116,22 @@ export const shortName = t => ({ 'leg-a': 'Leg A', 'leg-b': 'Leg B', upper: 'Upp
 // Shared click handling for move / skip / undo / office days. Returns true if handled.
 export function handleScheduleAct(b, ctx) {
   const a = b.dataset.act, cfg = cfgNow();
+  if (a === 'wo-open') { ctx.setWo?.(b.dataset.date || ctx.now); return true; }
+  if (a === 'wo-cancel') { ctx.setWo?.(null); return true; }
+  if (a === 'wo-pick') {
+    const r = sc.withWorkout(cfg, b.dataset.fam, b.dataset.date, state.sessions, ctx.now);
+    const changed = r.changes.some(ch => ch.kind !== 'already');
+    lastChange = { text: changeText(r.changes, ctx.now), prev: changed ? cfg : null, at: Date.now() };
+    ctx.setWo?.(null, true);
+    if (changed) saveSchedule(r.cfg);
+    else rerender(true);
+    requestAnimationFrame(() => document.querySelector('.sc-changed')?.scrollIntoView({ block: 'start' }));
+    return true;
+  }
+  if (a === 'wo-undo') { const prev = lastChange && lastChange.prev; lastChange = null; if (prev) saveSchedule(prev, 'Week put back'); else rerender(true); return true; }
+  if (a === 'wo-dismiss') { lastChange = null; rerender(true); return true; }
+  if (a === 'dayoff') { saveSchedule(sc.withDayOff(cfg, b.dataset.date, b.dataset.on === '1'), b.dataset.on === '1' ? 'Day off. Leg days moved to office days.' : 'Back to a normal day'); return true; }
+  if (a === 'workhol') { saveSchedule(sc.withWorkHoliday(cfg, b.dataset.date, b.dataset.on === '1'), b.dataset.on === '1' ? 'Working that day: it\'s an office day again' : 'Day off again'); return true; }
   if (a === 'move') { ctx.setPicker({ type: b.dataset.type, from: b.dataset.date }); return true; }
   if (a === 'move-cancel') { ctx.setPicker(null); return true; }
   if (a === 'move-to') {
@@ -75,8 +150,14 @@ export function handleScheduleAct(b, ctx) {
   }
   if (a === 'office-save' || a === 'office-usual' || a === 'office-week') {
     const box = b.closest('[data-week]'), wk = box.dataset.week;
-    const days = a === 'office-usual' ? sc.officeDaysFor(wk, cfg) : [...box.querySelectorAll('[data-act=office][aria-pressed=true]')].map(x => x.dataset.k);
+    const days = a === 'office-usual' ? sc.officeDaysEffective(wk, cfg) : [...box.querySelectorAll('[data-act=office][aria-pressed=true]')].map(x => x.dataset.k);
     let next = sc.withOfficeDays(cfg, wk, days);
+    // A holiday you mark as an office day means you're working it; one left off stays a day off.
+    if (a !== 'office-usual') for (const x of box.querySelectorAll('[data-act=office]')) {
+      const date = x.dataset.date, on = x.getAttribute('aria-pressed') === 'true', info = sc.dayInfo(date, next);
+      if (info.holiday) next = sc.withWorkHoliday(next, date, on);
+      else if (info.dayOff && on) next = sc.withDayOff(next, date, false);
+    }
     if (a === 'office-save') next = sc.withDefaultOfficeDays(next, days, wk);
     saveSchedule(next, days.length ? 'Week planned around ' + days.map(k => k[0].toUpperCase() + k.slice(1)).join(', ') : 'Week planned. No office days.');
     return true;
@@ -85,10 +166,16 @@ export function handleScheduleAct(b, ctx) {
 }
 
 export function officeHTML(wk, cfg, { prompt = true } = {}) {
-  const on = sc.officeDaysFor(wk, cfg);
+  const on = sc.officeDaysEffective(wk, cfg);
+  const dateOf = k => addDays(wk, sc.WEEKDAYS.indexOf(k));
+  const offs = sc.WEEKDAYS.map(k => ({ k, info: sc.dayInfo(dateOf(k), cfg) })).filter(x => x.info.off);
   return `<section class="sc-office" data-week="${esc(wk)}">
     ${prompt ? '<p class="sc-office-q">Which days are you in the office this week?</p><p class="sc-note">Leg days go on office days, for the gym. Upper body goes on a home day. Later weeks start from what you pick.</p>' : '<p class="sc-label">Office days this week</p>'}
-    <div class="sc-toggles" role="group" aria-label="Office days">${sc.WEEKDAYS.map(k => `<button class="sc-toggle" data-act="office" data-k="${k}" aria-pressed="${on.includes(k)}">${k[0].toUpperCase() + k.slice(1, 3)}</button>`).join('')}</div>
+    <div class="sc-toggles" role="group" aria-label="Office days">${sc.WEEKDAYS.map(k => {
+      const info = sc.dayInfo(dateOf(k), cfg), lab = holLabel(info);
+      return `<button class="sc-toggle${info.holiday || info.dayOff ? ' is-hol' : ''}" data-act="office" data-k="${k}" data-date="${esc(dateOf(k))}" aria-pressed="${on.includes(k)}"${lab ? ` aria-label="${esc(k[0].toUpperCase() + k.slice(1, 3) + ', ' + lab)}"` : ''}>${k[0].toUpperCase() + k.slice(1, 3)}${lab ? `<small>${esc(info.holiday ? 'Holiday' : 'Off')}</small>` : ''}</button>`;
+    }).join('')}</div>
+    ${offs.length ? `<p class="sc-note">${esc(offs.map(x => holLabel(x.info) + ' (' + dayShort(dateOf(x.k)) + ')').join(', '))} ${offs.length > 1 ? 'are days off' : 'is a day off'}, so ${offs.length > 1 ? 'they aren\'t' : 'it isn\'t an'} office day${offs.length > 1 ? 's' : ''}. Working anyway? Tap ${offs.length > 1 ? 'them' : 'it'} on.</p>` : ''}
     <div class="sc-row">
       <button class="sc-btn sc-btn-primary" data-act="${prompt ? 'office-save' : 'office-week'}">${prompt ? 'Plan my week' : 'Update week'}</button>
       ${prompt ? '<button class="sc-btn sc-btn-text" data-act="office-usual">Same as usual</button>' : ''}
@@ -114,9 +201,10 @@ function target(ex) {
 
 // ---------- view ----------
 let picker = null; // { type, from }
+let woDate = null;  // workout picker open for this date
 let shownNow = today();
 
-function heroWorkout(it, all, now) {
+function heroWorkout(it, all, now, info) {
   const t = it.type, s = S[t], draft = hasEntry(state.drafts[t]);
   const cta = draft ? 'Resume' : s.kind === 'lift' ? 'Start session' : t === 'soccer' ? 'Log the game' : t === 'ride' ? 'Log the ride' : 'Log it';
   let body = '';
@@ -128,9 +216,11 @@ function heroWorkout(it, all, now) {
   const others = all.filter(x => x !== it && x.status === 'planned');
   const soccerToo = s.kind === 'lift' && t !== 'upper' && all.some(x => x.type === 'soccer' && x.status !== 'skipped' && x.status !== 'moved-out');
   return `<section class="sc-hero" data-type="${esc(t)}" aria-labelledby="hero-h">
-    <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>${it.from ? 'Moved from ' + esc(dayShort(it.from)) : 'Today'}</span></div>
+    <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>${it.from ? 'Moved from ' + esc(dayShort(it.from)) : it.added ? 'Added' : esc(holLabel(info) || 'Today')}</span></div>
     <h1 id="hero-h" class="sc-title">${esc(s.name)}</h1>
-    <p class="sc-sub">${esc(s.where)} · about ${s.mins} min${s.kind === 'lift' ? ' · ' + s.ex.length + ' exercises' : ''}</p>
+    <p class="sc-sub">${it.home ? 'At home' : esc(s.where)} · about ${s.mins} min${s.kind === 'lift' ? ' · ' + s.ex.length + ' exercises' : ''}</p>
+    ${holNote(info, now, now) ? `<p class="sc-hol">${esc(holNote(info, now, now))}</p>` : ''}
+    ${it.home ? `<p class="sc-warn">${esc(holNote(info, now, now) ? HOME_NOTE.replace(/^No office gym that day\. /, '') : HOME_NOTE.replace('that day', 'today'))}</p>` : ''}
     ${body}
     <a class="sc-btn sc-btn-cta" href="#${esc(t)}">${cta}</a>
     <div class="sc-row sc-row-split">
@@ -144,12 +234,13 @@ function heroWorkout(it, all, now) {
   </section>`;
 }
 
-function heroMissed(m, next, now) {
+function heroMissed(m, next, now, info) {
   const s = S[m.type];
   return `<section class="sc-hero" data-type="${esc(m.type)}" aria-labelledby="hero-h">
     <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>Still open</span></div>
     <h1 id="hero-h" class="sc-title">${esc(s.name)}</h1>
     <p class="sc-sub">Planned for ${esc(relDay(m.date, now).toLowerCase() === 'yesterday' ? 'yesterday' : dayLong(m.date))}. Want to fit it in?</p>
+    ${holNote(info, now, now) ? `<p class="sc-hol">${esc(holNote(info, now, now))}</p>` : ''}
     <button class="sc-btn sc-btn-cta" data-act="do-today" data-type="${esc(m.type)}" data-date="${esc(m.date)}">Do it today</button>
     <div class="sc-row sc-row-split">
       <button class="sc-btn sc-btn-secondary" data-act="move" data-type="${esc(m.type)}" data-date="${esc(m.date)}">Move</button>
@@ -159,22 +250,24 @@ function heroMissed(m, next, now) {
   </section>`;
 }
 
-function heroRest(ts, now) {
+function heroRest(ts, now, info) {
   const skipped = ts.items.filter(i => i.status === 'skipped' || i.status === 'moved-out');
   return `<section class="sc-hero sc-hero-quiet" aria-labelledby="hero-h">
-    <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>Rest day</span></div>
+    <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>${esc(holLabel(info) || 'Rest day')}</span></div>
     <h1 id="hero-h" class="sc-title">Rest</h1>
     <p class="sc-italic">Recovery is part of the plan.</p>
+    ${holNote(info, now, now) ? `<p class="sc-hol">${esc(holNote(info, now, now))}</p>` : ''}
     ${ts.next ? `<p class="sc-sub">Next: <b>${esc(name(ts.next.type))}</b>, ${esc(relDay(ts.next.date, now).toLowerCase() === 'tomorrow' ? 'tomorrow' : dayLong(ts.next.date))}.</p>` : ''}
     ${skipped.map(i => `<p class="sc-sub">${marker(i)} ${esc(name(i.type))} ${i.status === 'skipped' ? 'skipped' : 'moved to ' + esc(dayLong(i.to))} · <button class="sc-btn sc-btn-text" data-act="undo" data-type="${esc(i.type)}" data-date="${esc(now)}">Undo</button></p>`).join('')}
-    <p class="sc-note">Feeling good? An easy run-walk or a walk is a bonus, never required.</p>
+    <button class="sc-btn sc-btn-secondary" data-act="wo-open" data-date="${esc(now)}">Work out anyway</button>
+    <p class="sc-note">Got time today? Pick a workout and the rest of the week moves around it.</p>
   </section>`;
 }
 
-function heroDone(ts, now) {
+function heroDone(ts, now, info) {
   const done = ts.items.filter(i => i.status === 'done');
   return `<section class="sc-hero" data-type="${esc(done[0].type)}" aria-labelledby="hero-h">
-    <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>Done</span></div>
+    <div class="sc-meta"><span>${esc(dateShort(now))} · Wk ${isoWeek(now)}</span><span>${esc(holLabel(info) || 'Done')}</span></div>
     <h1 id="hero-h" class="sc-title">Done for today</h1>
     <p class="sc-sub">${done.map(i => `${marker(i)} ${esc(name(i.type))}`).join(' &nbsp; ')}</p>
     ${ts.next ? `<p class="sc-sub">Next: <b>${esc(name(ts.next.type))}</b>, ${esc(relDay(ts.next.date, now).toLowerCase() === 'tomorrow' ? 'tomorrow' : dayLong(ts.next.date))}.</p>` : ''}
@@ -205,29 +298,30 @@ function weekStrip(wk, cfg, now) {
   const weeks = typeof st === 'number' ? st : (st && st.weeks) || 0;
   const savers = st && typeof st === 'object' ? st.savers || 0 : 0;
   const cells = days.map(d => {
-    const isToday = d.date === now, rest = !d.items.length;
-    const label = `${dayLong(d.date)}${isToday ? ', today' : ''}: ${d.items.length ? d.items.map(i => name(i.type) + ' ' + statusWord(i).toLowerCase()).join(', ') : 'rest'}`;
-    return `<a class="sc-cell${isToday ? ' is-today' : ''}${rest ? ' is-rest' : ''}${d.date < now ? ' is-past' : ''}" href="#calendar?w=${esc(wk)}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(label)}">
+    const isToday = d.date === now, rest = !d.items.length, hol = holLabel(d.info);
+    const label = `${dayLong(d.date)}${isToday ? ', today' : ''}${hol ? ', ' + hol : ''}: ${d.items.length ? d.items.map(i => name(i.type) + ' ' + statusWord(i).toLowerCase()).join(', ') : 'rest'}`;
+    return `<a class="sc-cell${isToday ? ' is-today' : ''}${rest ? ' is-rest' : ''}${d.date < now ? ' is-past' : ''}${hol ? ' is-hol' : ''}" href="#calendar?w=${esc(wk)}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(label)}">
       <span class="sc-cw">${esc(dayShort(d.date))}</span><span class="sc-cd">${parse(d.date).getDate()}</span>
-      <span class="sc-cm">${d.items.map(marker).join('')}</span></a>`;
+      <span class="sc-cm">${d.items.map(marker).join('')}</span>${hol ? `<span class="sc-ch" aria-hidden="true">${d.info.holiday && !d.info.working ? 'Hol' : d.info.holiday ? 'Work' : 'Off'}</span>` : ''}</a>`;
   }).join('');
   return `<section class="sc-week" aria-label="This week">
     <p class="sc-rule"><span>This week</span><span>${done} / ${target}</span></p>
     <div class="sc-strip">${cells}</div>
+    ${(() => { const h = days.filter(d => d.info.holiday && !['Sat', 'Sun'].includes(dayShort(d.date))); return h.length ? `<p class="sc-hol">${esc(h.map(d => d.info.holiday.name + ' (' + dayShort(d.date) + ')').join(', '))}. ${h.every(d => !d.info.working) ? 'Not office days, so leg days moved.' : ''}</p>` : ''; })()}
     <p class="sc-streak">${done >= target && target ? 'Week complete. ' : ''}${weeks ? `<b>${weeks}-week streak</b>` : (target >= 4 ? 'Hit 4 sessions this week to start a streak' : 'Your streak starts with your first full week (4+ sessions)')}${savers ? ` · ${savers} saver${savers > 1 ? 's' : ''}` : ''}</p>
   </section>`;
 }
 
 function upNext(cfg, now) {
   const rows = [];
-  for (const d of sc.upcoming(addDays(now, 1), cfg, state.sessions, 10)) {
-    for (const i of d.items) if (i.status === 'planned') rows.push({ date: d.date, ...i });
+  for (const d of sc.upcoming(addDays(now, 1), cfg, state.sessions, 10, now)) {
+    for (const i of d.items) if (i.status === 'planned') rows.push({ date: d.date, info: d.info, ...i });
     if (rows.length >= 3) break;
   }
   if (!rows.length) return '';
   return `<section class="sc-next" aria-label="Up next"><p class="sc-rule"><span>Up next</span><a href="#calendar">Plan</a></p>
     <ul class="sc-ledger">${rows.slice(0, 3).map(r => `<li><span class="sc-k">${esc(relDay(r.date, now) === 'Tomorrow' ? 'Tmrw' : dayShort(r.date))}<br>${esc(String(Number(r.date.slice(8))))}</span>
-      <span class="sc-v">${marker(r)} ${esc(name(r.type))}<small>${esc(S[r.type].where)} · ${S[r.type].mins} min</small></span>
+      <span class="sc-v">${marker(r)} ${esc(name(r.type))}<small>${r.home ? 'At home' : esc(S[r.type].where)} · ${S[r.type].mins} min${holLabel(r.info) ? ' · ' + esc(holLabel(r.info)) : ''}</small></span>
       <span class="sc-d"><button class="sc-btn sc-btn-text" data-act="move" data-type="${esc(r.type)}" data-date="${esc(r.date)}" aria-label="Move ${esc(name(r.type))}">Move</button></span></li>`).join('')}</ul></section>`;
 }
 
@@ -237,8 +331,11 @@ function drafts(heroType) {
   return `<section class="sc-drafts"><p class="sc-rule"><span>In progress</span></p><ul class="sc-ledger">${open.map(t => `<li><span class="sc-v">${marker({ type: t, status: 'planned' })} ${esc(name(t))}</span><span class="sc-d"><a class="sc-btn sc-btn-secondary" href="#${esc(t)}">Resume</a></span></li>`).join('')}</ul></section>`;
 }
 
-function others() {
-  return `<details class="sc-others"><summary>Log a different session</summary><ul class="sc-ledger">${ORDER.map(t => `<li><a class="sc-v" href="#${esc(t)}">${marker({ type: t, status: 'planned' })} ${esc(S[t].name)}<small>${esc(S[t].where)} · ${S[t].mins} min</small></a></li>`).join('')}</ul></details>`;
+function others(now) {
+  return `<details class="sc-others"><summary>Log a different session</summary>
+    <div class="sc-row sc-others-wo"><button class="sc-btn sc-btn-secondary" data-act="wo-open" data-date="${esc(now)}">Do something else today</button></div>
+    <p class="sc-note">That re-plans your week around it. To log a session without changing the plan, pick it below.</p>
+    <ul class="sc-ledger">${ORDER.map(t => `<li><a class="sc-v" href="#${esc(t)}">${marker({ type: t, status: 'planned' })} ${esc(S[t].name)}<small>${esc(S[t].where)} · ${S[t].mins} min</small></a></li>`).join('')}</ul></details>`;
 }
 
 function reminders() {
@@ -257,24 +354,28 @@ export function render(_name, params) {
     : state.dbState === 'slow' ? '<p class="sc-warn">Your log is taking a while to load. This may be out of date.</p>'
     : state.dbState === 'off' ? '<p class="sc-warn">' + OFFLINE + '</p>' : '';
 
+  const info = sc.dayInfo(now, cfg);
   let hero, heroType = null;
-  if (ts.state === 'workout') { const it = ts.items.find(i => i.status === 'planned'); heroType = it.type; hero = heroWorkout(it, ts.items, now); }
-  else if (ts.state === 'missed') { heroType = ts.missed[0].type; hero = heroMissed(ts.missed[0], ts.next, now); }
-  else if (ts.state === 'done') hero = heroDone(ts, now);
-  else hero = heroRest(ts, now);
+  if (ts.state === 'workout') { const it = ts.items.find(i => i.status === 'planned'); heroType = it.type; hero = heroWorkout(it, ts.items, now, info); }
+  else if (ts.state === 'missed') { heroType = ts.missed[0].type; hero = heroMissed(ts.missed[0], ts.next, now, info); }
+  else if (ts.state === 'done') hero = heroDone(ts, now, info);
+  else hero = heroRest(ts, now, info);
+  const wo = woDate ? workoutPickerHTML(woDate, cfg, now) : '';
   const extraMissed = ts.state === 'missed' ? ts.missed.slice(1) : ts.missed;
   const pick = picker ? pickerHTML(picker, cfg, now) : '';
 
   return `<div class="wrap sc">
     ${status}
     ${state.loaded.config && !sc.officeDaysSet(wk, getConfig('schedule')) ? officeHTML(wk, cfg) : ''}
+    ${changedHTML()}
     ${hero}
+    ${wo}
     ${pick}
     ${missedCard(extraMissed, now)}
     ${weekStrip(wk, cfg, now)}
     ${drafts(heroType)}
     ${upNext(cfg, now)}
-    ${others()}
+    ${others(now)}
     ${reminders()}
   </div>`;
 }
@@ -288,7 +389,10 @@ export function mount(root, signal) {
       import('../share.js').then(m => m.shareWorkout(s, state.sessions)).catch(() => toast('Sharing isn\'t available yet.'));
       return;
     }
-    const ctx = { now: shownNow, setPicker: p => { picker = p; rerender(true); if (p) requestAnimationFrame(() => document.querySelector('.sc-picker')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); } };
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    const ctx = { now: shownNow,
+      setPicker: p => { picker = p; woDate = null; rerender(true); if (p) requestAnimationFrame(() => document.querySelector('.sc-picker')?.scrollIntoView({ block: 'nearest', behavior: reduce })); },
+      setWo: (d, quiet) => { woDate = d; picker = null; if (quiet) return; rerender(true); if (d) requestAnimationFrame(() => document.querySelector('.sc-wo')?.scrollIntoView({ block: 'nearest', behavior: reduce })); } };
     if (handleScheduleAct(b, ctx)) e.preventDefault();
   }, { signal });
 }

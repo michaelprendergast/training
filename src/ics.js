@@ -62,8 +62,9 @@ export function buildIcs({ cfg, sessions, today, origin }) {
         if (!def) continue;
         const n = (seen[it.type] = (seen[it.type] || 0) + 1);
         const done = it.status === 'done';
-        const summary = (done ? '✓ ' : '') + def.name;
-        const desc = `${def.where} · about ${def.mins} min\n${origin}/#${it.type}`;
+        const hol = day.info && day.info.holiday ? day.info.holiday.name : day.info && day.info.dayOff ? 'Day off' : '';
+        const summary = (done ? '✓ ' : '') + def.name + (it.home && !done ? ' (at home)' : '') + (hol ? ' · ' + hol : '');
+        const desc = `${it.home && !done ? 'At home (no office gym that day)' : def.where} · about ${def.mins} min${hol ? '\n' + hol + (day.info.holiday && day.info.working ? ' (working)' : '') : ''}\n${origin}/#${it.type}`;
         lines.push(
           'BEGIN:VEVENT',
           `UID:${day.date}-${it.type}${n > 1 ? '-' + n : ''}@${HOST}`,

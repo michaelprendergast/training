@@ -1,11 +1,12 @@
 // #guide: settings (theme, rest sound, default office days, access key, export) and how the plan works.
-import { S } from '../plan.js';
+import { S, isEdited } from '../plan.js';
+import { LIFT_TYPES, planLog } from './editplan.js';
 import { getConfig, setConfig, isOnline } from '../store.js';
 import * as schedule from '../schedule.js';
 import { beepOn, setBeep, beep } from '../timer.js';
-import { esc, toast, today, monday } from '../util.js';
+import { esc, toast, today, monday, nice, plural } from '../util.js';
 
-export const VERSION = '2.0';
+export const VERSION = '3.0';
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri']];
 
 export function themePref() { try { return localStorage.getItem('tp-theme') || 'dark'; } catch (e) { return 'dark'; } }
@@ -35,17 +36,27 @@ function settingsHTML() {
     ${seg('beep', beepOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], 'Sound when rest ends')}</div>
   ${office ? `<div class="setting"><div class="lbl"><b>Usual office days</b><span class="note">Leg days go on office days. You can still change a single week from Today or Plan.</span></div>
     <div class="days" role="group" aria-label="Usual office days">${DAYS.map(([k, l]) => `<button type="button" data-set="office" data-v="${k}" aria-pressed="${office.includes(k)}">${l}</button>`).join('')}</div></div>` : ''}
-  <div class="setting"><div class="lbl"><b>Your data</b><span class="note">Download everything you've logged as a JSON file.</span></div>
+  <div class="setting"><div class="lbl"><b>Your data</b><span class="note">Download everything as a JSON file: workouts, benchmarks, goals, notes and settings, including your plan.</span></div>
     <button type="button" class="btn btn-secondary btn-block" data-act="export">Download my data</button></div>
   <div class="setting"><div class="lbl"><b>Access key</b><span class="note">Stored on this device only. Use this if you changed the key.</span></div>
     <button type="button" class="btn btn-secondary btn-block" data-act="key">Change access key on this device</button></div>
   <p class="meta" style="margin-top:16px">Training · version ${VERSION}</p></section>`;
 }
 
+function planHTML() {
+  const cfg = getConfig('plan');
+  const log = planLog().slice(0, 12);
+  return `<section class="section" aria-labelledby="plan-h"><h2 id="plan-h">Edit my plan</h2>
+  <p class="note">Change sets, reps, rest and weight steps, reorder, remove or add exercises. Your history stays as it is.</p>
+  <ul class="ledger">${LIFT_TYPES.map(t => `<li><a class="v" href="#edit-plan?t=${t}">${esc(S[t].name)}</a><span class="d">${plural(S[t].ex.length, 'exercise')}${isEdited(cfg, t) ? ' · edited' : ''}</span></li>`).join('')}</ul>
+  ${log.length ? `<details class="pe-log"><summary>Plan changes (${log.length})</summary><ul>${log.map(l => `<li><span class="meta">${esc(nice(l.date))}</span> ${esc(l.summary)}</li>`).join('')}</ul></details>` : '<p class="meta">No changes yet. You are on the default plan.</p>'}</section>`;
+}
+
 export function render() {
   const plan = [['leg-a', '2 a week', 'Leg days A and B, alternating, in the office gym on office days. Not the day before or after soccer when you can help it.'], ['upper', '1 a week', 'Home, at lunch on a work-from-home day.'], ['ride', '1 a week', 'Zwift, ideally a weekend morning.'], ['soccer', 'Tuesday', 'Counts as your hard cardio day.'], ['run', 'Optional', 'Add once the routine sticks, to get your legs ready for soccer.']];
   return `<div class="wrap guide"><header class="page-head"><p class="meta"><a href="#today" style="text-decoration:none">‹ Today</a></p><h1>Guide &amp; settings</h1><p class="sub">Short sessions you can repeat for months beat perfect ones you quit.</p></header>
  ${settingsHTML()}
+ ${planHTML()}
  <section><h2>Your week</h2><div class="plan">${plan.map(([t, f, d]) => `<div><span class="tag s-${t}">${esc(S[t].name)}</span><span><b>${esc(f)}.</b> ${esc(d)}</span></div>`).join('')}</div>
  <p class="note">Hit 4 of the 5 planned sessions and the week counts toward your streak. If an office day lands on Tuesday, keep that day's leg session lighter.</p></section>
  <section><h2>How to progress</h2><ol>
