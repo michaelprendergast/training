@@ -112,7 +112,7 @@ function planHTML() {
 }
 
 export function render() {
-  const plan = [['leg-a', '2 a week', 'Leg days A and B, alternating, in the office gym on office days. Not the day before or after soccer when you can help it.'], ['upper', '1 a week', 'Home, at lunch on a work-from-home day.'], ['ride', '1 a week', 'Zwift, ideally a weekend morning.'], ['soccer', 'Tuesday', 'Counts as your hard cardio day.'], ['run', 'Optional', 'Add once the routine sticks, to get your legs ready for soccer.']];
+  const plan = [['leg-a', '2 a week', 'In the office gym on office days. A is the heavy day (squat and Romanian deadlift). B is easier on your back and adds Nordics and Copenhagens to protect you for soccer.'], ['leg-home', 'Some weeks', 'When a leg day lands on a home day, such as a holiday: split squats, kettlebell and bodyweight, about 30 minutes.'], ['leg-lite', 'Day before soccer', 'If a leg day has to land the day before soccer, it becomes Legs lite: 3 exercises, nothing heavy.'], ['upper', '1 a week', 'Home, at lunch on a work-from-home day.'], ['ride', '1 a week', 'Zwift, ideally a weekend morning.'], ['soccer', 'Tuesday', 'Counts as your hard cardio day.'], ['run', 'Optional', 'Add once the routine sticks, to get your legs ready for soccer.']];
   return `<div class="wrap guide"><header class="page-head"><p class="meta"><a href="#today" style="text-decoration:none">‹ Today</a></p><h1>Guide &amp; settings</h1><p class="sub">Short sessions you can repeat for months beat perfect ones you quit.</p></header>
  ${remindersHTML()}
  ${settingsHTML()}
@@ -121,11 +121,15 @@ export function render() {
  <p class="note">Hit 4 of the 5 planned sessions and the week counts toward your streak. If an office day lands on Tuesday, keep that day's leg session lighter.</p></section>
  <section><h2>How to progress</h2><ol>
  <li>Each exercise has a rep range, such as 5 to 8.</li><li>Keep the same weight until you hit the top of the range on every set with good form.</li>
- <li>Then add weight next time: about 10 lb on squats, deadlifts and calf raises, 20 lb on leg press, 5 lb per dumbbell on split squats, step-ups and curls. The app does this for you and prefills the new weight.</li>
- <li>Weeks 1 and 2: stop each set with about 3 reps left. After that, about 1 to 2 reps left.</li></ol></section>
+ <li>Then add weight next time: about 10 lb on squats, deadlifts and calf raises, 20 lb on leg press, 5 lb per dumbbell on split squats and curls. If you had 4 or more reps left, it goes up early.</li>
+ <li>After your last set, tap how many reps you had left. Weeks 1 and 2: stop with about 3 left. After that, 1 to 3 on the big lifts and 0 to 2 on the rest.</li>
+ <li>Two tough sessions in a row (sets well short of the range) and the weight drops 10%. A session the day after soccer doesn't count against you.</li>
+ <li>Back after 10 or more days off? The weights start a little lighter. Every 8 weeks or so, or when you feel run down, take a light week from Today.</li>
+ <li>The first big lift of the day shows ramp-up sets: a few light, short sets to reach your working weight.</li></ol>
+ <p class="note">The app does all of this for you and prefills each weight.</p></section>
  <section><h2>Logging a workout</h2><ul><li>Each set is prefilled from last time. Grey numbers are suggestions; tap ✓ to accept them, or use − and + first.</li><li>Completing a set starts the rest timer. The screen stays on during a lift session where your phone allows it.</li><li>Short on time? Use “Short on time” to do just the first two exercises. It still counts.</li></ul></section>
  <section><h2>Why legs come first</h2><p>Your 2023 rides showed your heart getting fitter while your power stayed flat. Heavy leg training is the missing piece for both cycling and soccer.</p></section>
- <section><h2>When life gets in the way</h2><ul><li>Missed a session? Move it or skip it from Today. Don't double up leg days.</li><li>Short on time? Do the first two exercises only.</li><li>Sore? Normal for the first two weeks. If soccer is the next day, cut leg sets to 2.</li></ul></section>
+ <section><h2>When life gets in the way</h2><ul><li>Missed a session? Move it or skip it from Today. Don't double up leg days.</li><li>Short on time? Do the first two exercises only.</li><li>Sore? Normal for the first two weeks. If soccer is the next day, the app swaps in Legs lite.</li><li>Lifting and cardio on the same day? Lift first, or keep them about 3 hours apart.</li></ul></section>
  <section><h2>Shoulder care</h2><ul><li>Do the band warm-up before every upper day.</li><li>Stop any exercise that pinches or aches in the shoulder, and use the swap.</li><li>Hold off on dips until you've had 4 pain-free weeks, then start with a partial range.</li></ul></section>
  <section><h2>Food, without counting</h2><ul><li>Aim for roughly 115 to 160 g of protein a day. Put a protein anchor in every meal.</li>
  <li>Easy vegetarian anchors: Huel Black Edition (40 g), Greek yogurt, eggs, cottage cheese, paneer, tofu, tempeh, lentils and beans.</li>

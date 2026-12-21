@@ -10,6 +10,7 @@ import * as stats from '../stats.js';
 import { esc, nice, today, toast, confirmTap, plural, OFFLINE } from '../util.js';
 import { setLastSaved } from './done.js';
 import { updatePlan } from './editplan.js';
+import * as coach from '../coach.js';
 
 const openHow = new Set();          // exercise ids whose "How to do it" is expanded
 const openSwap = new Set();         // slots whose swap panel is open
@@ -52,38 +53,23 @@ export function lastFor(exId) {
   for (const s of state.sessions) { const a = s.sets && s.sets[exId]; if (Array.isArray(a) && a.length) return { date: s.date, sets: a }; }
   return null;
 }
-function progression(ex, last) {
-  if (!last) return { allTop: false, topW: null };
-  const allTop = last.sets.length >= ex.sets && last.sets.every(x => Number(x.r) >= ex.hi);
-  const ws = last.sets.map(x => num(x.w)).filter(x => x !== null);
-  return { allTop, topW: ws.length ? Math.max(...ws) : null };
-}
-function advice(ex, last) {
-  if (!last) return isBand(ex) ? 'First time: pick the band, or negatives, that lets you do 3 to 5 clean reps.' : isBW(ex) ? 'First time: see where you are, stopping about 2 reps short of failure.' : !ex.inc ? 'Use your 25 lb bell.' : 'First time: pick a weight you could lift about 3 more reps with.';
-  const { allTop, topW } = progression(ex, last);
-  if (isBW(ex)) return allTop ? 'You hit the top of the range. Make it harder: slower reps or a harder variation.' : 'Aim to beat last time by a rep or two.';
-  if (isBand(ex)) return allTop ? 'You hit the top of the range. Try a lighter band or slower lowering.' : 'Same assistance, aim for more reps.';
-  if (allTop && topW !== null && ex.inc) return 'Top of the range on every set last time, so today goes up to ' + trimNum(topW + ex.inc) + ' lb.';
-  return 'Same weight as last time. Aim for one more rep.';
-}
-// Suggested {w, r} for set k, given what's already entered in this workout.
+// Suggested {w, r} for set k, given what's already entered in this workout. Progression rules
+// live in rules.js (via coach.js).
 function suggestion(t, ex, k) {
   const sets = draftFor(t).sets[ex.id];
   let pw = '', pr = '';
   for (let i = k - 1; i >= 0; i--) { if (!pw && sets[i].w) pw = sets[i].w; if (!pr && sets[i].r) pr = sets[i].r; }
-  const last = lastFor(ex.hid || ex.id);
-  const { allTop, topW } = progression(ex, last);
+  const { rec, last } = coach.recFor(t, ex, draftFor(t).date || today());
   let w = '', r = '';
   if (isBand(ex)) w = pw || (last && (last.sets[k]?.w || last.sets[0]?.w)) || '';
   else if (!isBW(ex)) {
     if (pw) w = pw;
-    else if (topW !== null) w = trimNum(allTop && ex.inc ? topW + ex.inc : topW);
-    else if (!ex.inc) w = '25';
+    else if (rec.w !== null) w = trimNum(rec.w);
   }
-  const bumped = !isBW(ex) && !isBand(ex) && allTop && ex.inc;
-  if (last && !bumped && last.sets[k]?.r) r = String(last.sets[k].r);
+  const changed = !isBW(ex) && !isBand(ex) && (rec.bump || rec.drop || rec.factor < 1);
+  if (last && !changed && last.sets[k]?.r) r = String(last.sets[k].r);
   else if (pr) r = pr;
-  else if (bumped || !last) r = String(ex.lo);
+  else if (changed || !last) r = String(ex.lo);
   else r = String(last.sets.at(-1)?.r || ex.lo);
   return { w, r };
 }
@@ -113,11 +99,24 @@ function focusOn(t, exId, k) {
 }
 
 // ---------- markup ----------
-function lastHTML(ex) {
-  const l = lastFor(ex.hid || ex.id);
-  if (!l) return '<span>No previous log yet.</span> ' + esc(advice(ex, null));
+function lastHTML(t, ex) {
+  const { rec, last: l } = coach.recFor(t, ex, draftFor(t).date || today());
+  if (!l) return '<span>No previous log yet.</span> ' + esc(rec.advice);
   const s = l.sets.map(x => (isBW(ex) ? '' : (x.w ? esc(x.w) + (isBand(ex) ? ' ' : '×') : '')) + esc(x.r || '?')).join(', ');
-  return 'Last · ' + esc(nice(l.date)) + ': <b>' + s + '</b><br>' + esc(advice(ex, l));
+  return 'Last · ' + esc(nice(l.date)) + ': <b>' + s + '</b>' + (l.rir !== null ? ` <span class="meta">${l.rir >= 4 ? '4+' : l.rir} left</span>` : '') + '<br>' + esc(rec.advice);
+}
+// Warm-up sets for the first lifts of the day, from today's working weight (set 1).
+function rampHTML(t, ex) {
+  if (!ex.ramp || isBW(ex) || isBand(ex)) return '';
+  const w = shown(t, ex, 0).w;
+  const sets = coach.rampSets(ex, w);
+  if (!sets) return ex.ramp === 'first' ? '<p class="note ramp">Ramp-up: empty bar × 8, then about 40%, 60%, 75% and 90% of your working weight for 5, 3, 2 and 1 reps.</p>' : '';
+  return `<p class="note ramp"><span class="meta">Ramp-up</span> ${sets.map(x => (x.bar ? 'bar' : x.w) + '×' + x.r).join(' · ')} <span class="meta">then work sets</span></p>`;
+}
+function rirHTML(t, ex) {
+  const v = (draftFor(t).rir || {})[ex.hid];
+  return `<div class="rir" role="group" aria-label="Reps left in the tank on your last set"><span class="meta">Reps left on the last set?</span>
+    ${[0, 1, 2, 3, 4].map(n => `<button type="button" data-act="rir" data-v="${n}" aria-pressed="${v === n}">${n === 4 ? '4+' : n}</button>`).join('')}</div>`;
 }
 function valHTML(ex, v) {
   const wPart = isBW(ex) ? '' : (v.w ? `<span class="${v.sw ? 'is-suggested' : ''}">${esc(v.w)}</span><span class="u">${isBand(ex) ? '' : 'lb'}</span><span aria-hidden="true">×</span>` : `<span class="u">${isBand(ex) ? 'band?' : 'lb?'}</span><span aria-hidden="true">×</span>`);
@@ -155,7 +154,7 @@ function setsHTML(t, ex) {
       <button type="button" class="tick" data-act="tick" aria-pressed="${!!s.d}" aria-label="Set ${k + 1} done">✓</button></div>`;
     if (k === act) html += editorHTML(t, ex, k);
   });
-  if (sets.length && sets.every(x => x.d) && act < 0) html += `<div class="row" style="padding-top:8px"><span class="note grow">All ${sets.length} sets done.</span><button type="button" class="btn-text" data-act="addset">Add a set</button></div>`;
+  if (sets.length && sets.every(x => x.d) && act < 0) html += `<div class="row" style="padding-top:8px"><span class="note grow">All ${sets.length} sets done.</span><button type="button" class="btn-text" data-act="addset">Add a set</button></div>${rirHTML(t, ex)}`;
   return html;
 }
 function prChips(list) {
@@ -166,11 +165,13 @@ function exHTML(t, ex, i) {
   const complete = sets.length && sets.every(x => x.d);
   return `<article class="ex ${complete ? 'is-complete' : ''}" id="ex-${ex.id}" data-exbox="${ex.id}">
   <div class="hd"><span class="index">N° ${String(i + 1).padStart(2, '0')}</span><h3><a class="ex-link" href="#exercise?id=${encodeURIComponent(ex.hid)}" title="History">${esc(ex.name)}</a></h3>
-    <span class="target meta">${ex.sets} × ${ex.lo}–${ex.hi}${ex.unit === 'sec' ? ' sec' : ''}${ex.each ? ' each side' : ''} · rest ${fmtRest(ex.rest)}</span>
+    <span class="target meta">${ex.sets} × ${ex.lo}–${ex.hi}${ex.unit === 'sec' ? ' sec' : ''}${ex.each ? ' each side' : ''} · rest ${fmtRest(ex.rest)} · ${esc(coach.rirFor(ex))} reps left</span>
     <span class="prs" data-prs="${esc(ex.hid)}">${prChips(prsByEx()[ex.hid] || [])}</span></div>
   ${ex.swappedFrom ? `<p class="meta swapped">Swapped in for ${esc(ex.swappedFrom.name)} · logged as its own exercise</p>` : ''}
-  <div class="last" data-last="${ex.id}">${lastHTML(ex)}</div>
+  <div class="last" data-last="${ex.id}">${lastHTML(t, ex)}</div>
+  ${coach.stageNote(ex, draftFor(t).date || today()) ? `<p class="note stage">${esc(coach.stageNote(ex, draftFor(t).date || today()))}</p>` : ''}
   ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
+  ${rampHTML(t, ex)}
   <div class="sets" data-sets="${ex.id}">${setsHTML(t, ex)}</div>
   ${ex.how.length ? `<details class="how" data-how="${ex.id}" ${openHow.has(ex.id) ? 'open' : ''}><summary class="btn-text">How to do it</summary><ol>${ex.how.map(h => '<li>' + esc(h) + '</li>').join('')}</ol>
     ${ex.avoid.length ? `<h4>Avoid</h4><ul>${ex.avoid.map(h => '<li>' + esc(h) + '</li>').join('')}</ul>` : ''}</details>` : ''}
@@ -235,6 +236,10 @@ export function render(t) {
   }
   head += '</header>';
   let body = '';
+  const banner = s.kind === 'lift' ? coach.sessionBanner(d.date || today()) : '';
+  if (banner) body += `<p class="warn">${esc(banner)}</p>`;
+  if (s.focus) body += `<p class="note sess-focus">${esc(s.focus)}.</p>`;
+  if (t === 'ride') { const r = coach.rideStage(d.date || today()); body += `<section class="section ride-today"><div class="rule-row"><span>Today's ride</span></div><p><b>${esc(r.title)}.</b> ${esc(r.text)}</p></section>`; }
   if (s.warm) {
     const allWarm = s.warm.every((_, i) => d.warm[i]);
     body += `<details class="warm" ${allWarm ? '' : 'open'}><summary class="rule-row" style="margin-top:0"><span>Warm-up</span><span>${allWarm ? 'Done' : s.warm.filter((_, i) => d.warm[i]).length + ' / ' + s.warm.length}</span></summary>
@@ -298,7 +303,7 @@ export function refresh() {
   if (!S[t]) return false;
   const a = document.activeElement;
   if (a && a.matches('input, textarea') && document.getElementById('main').contains(a)) {
-    document.querySelectorAll('[data-last]').forEach(el => { const ex = exDef(t, el.dataset.last); if (ex) el.innerHTML = lastHTML(ex); });
+    document.querySelectorAll('[data-last]').forEach(el => { const ex = exDef(t, el.dataset.last); if (ex) el.innerHTML = lastHTML(t, ex); });
     return true;
   }
   return false; // full re-render (keeps scroll); open "how to" sections are remembered
@@ -398,6 +403,10 @@ async function save(t, b) {
     for (const [id, rows] of Object.entries(d.sets)) if (!S[t].ex.some(e => e.id === id)) push(id, rows);
     for (const id of Object.keys(body.sets)) if (!isBuiltIn(id)) { const e = exerciseDef(id); (body.exInfo ||= {})[id] = { name: e.name, ...(e.unit ? { unit: e.unit } : {}), ...(e.each ? { each: true } : {}) }; }
     if (!Object.keys(body.sets).length) return toast('Complete at least one set first.', true);
+    // "Reps left" on the last set, for the exercises actually logged (drives the next suggestion).
+    const rir = {};
+    for (const [id, v] of Object.entries(d.rir || {})) if (body.sets[id] && Number.isInteger(v)) rir[id] = v;
+    if (Object.keys(rir).length) body.rir = rir;
     if (d.started) { const m = Math.round((Date.now() - d.started) / 60000); if (m >= 1 && m <= 240) body.mins = m; }
     if (isShort()) body.short = true;
   } else {
@@ -465,6 +474,14 @@ export function mount(root, signal) {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const a = b.dataset.act, d = draftFor(t);
     const box = b.closest('[data-exbox]'); const ex = box ? exDef(t, box.dataset.exbox) : null;
+    if (a === 'rir' && ex) {
+      const v = +b.dataset.v, cur = (d.rir || {})[ex.hid];
+      d.rir = { ...(d.rir || {}) };
+      if (cur === v) delete d.rir[ex.hid]; else d.rir[ex.hid] = v;
+      b.parentNode.querySelectorAll('[data-act=rir]').forEach(x => x.setAttribute('aria-pressed', String(d.rir[ex.hid] === +x.dataset.v)));
+      saveDrafts();
+      return;
+    }
     if (a === 'step' && ex) {
       const k = activeIndex(t, ex); if (k < 0) return;
       stepValue(t, ex, k, b.dataset.k, +b.dataset.d);

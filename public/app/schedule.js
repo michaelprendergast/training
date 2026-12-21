@@ -31,7 +31,9 @@ import { holidayOn, isBigHoliday } from './holidays.js';
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
 const LEGS = ['leg-a', 'leg-b'];
-const family = t => (LEGS.includes(t) ? 'legs' : t);
+// Home and lite leg days are versions of a leg day: logging one ticks off that week's leg slot.
+const LEG_VARIANTS = ['leg-home', 'leg-lite'];
+const family = t => (LEGS.includes(t) || LEG_VARIANTS.includes(t) ? 'legs' : t);
 const dowOf = d => DOW[parse(d).getDay()];
 const dayIndex = k => WEEK.indexOf(k);
 const clone = o => JSON.parse(JSON.stringify(o || {}));
@@ -56,6 +58,8 @@ function norm(cfg) {
     workHolidays: Array.isArray(c.workHolidays) ? c.workHolidays : [],
     holidayMode: c.holidayMode === 'office' ? 'office' : 'off',
     officeHistory: Array.isArray(c.officeHistory) ? c.officeHistory.filter(h => h && h.from && Array.isArray(h.days)).sort((a, b) => (a.from < b.from ? -1 : 1)) : [],
+    light: c.light && typeof c.light === 'object' ? c.light : {},          // weeks taken light (P13)
+    lightSkip: c.lightSkip && typeof c.lightSkip === 'object' ? c.lightSkip : {}, // "not now" on the light week card
     ...(c.tz ? { tz: c.tz } : {}),
   };
 }
@@ -223,13 +227,42 @@ function matchWeek(weekStartStr, cfg, sessions, todayStr) {
   for (const x of extras) out.get(x.date).push({ type: x.type, status: 'done', sessionId: x.sessionId, extra: true });
   // Leg days on a non-office day (holiday, no office days that week): do them at home.
   const office = officeDaysEffective(weekStartStr, cfg);
+  // Leg days the day before soccer are "Legs lite" (nothing heavy, no Nordics).
+  const c = norm(cfg);
+  const soccerDays = new Set(days.filter(d => out.get(d).some(it => it.type === 'soccer' && it.status !== 'skipped' && it.status !== 'moved-out')));
+  if (c.soccerDay === 'mon') soccerDays.add(addDays(end, 1)); // next week's game, the day after Sunday
   for (const d of days) for (const it of out.get(d)) {
-    if (LEGS.includes(it.type) && (it.status === 'planned' || it.status === 'missed') && !office.includes(dowOf(d))) it.home = true;
+    if (!LEGS.includes(it.type) || (it.status !== 'planned' && it.status !== 'missed')) continue;
+    if (!office.includes(dowOf(d))) it.home = true;
+    if (soccerDays.has(addDays(d, 1))) it.lite = true;
   }
   for (const d of days) out.get(d).sort((a, b) => rank(a) - rank(b));
   return out;
 }
-const ORDER_IN_DAY = ['leg-a', 'leg-b', 'upper', 'run', 'ride', 'soccer'];
+const ORDER_IN_DAY = ['leg-a', 'leg-b', 'leg-home', 'leg-lite', 'upper', 'run', 'ride', 'soccer'];
+
+// The session to open for a planned item: a leg day the day before soccer is Legs lite, and
+// one with no office gym is the home leg day. Moves and skips still use the item's own type.
+export function sessionType(it) {
+  if (!it || !LEGS.includes(it.type) || (it.status !== 'planned' && it.status !== 'missed')) return it && it.type;
+  return it.lite ? 'leg-lite' : it.home ? 'leg-home' : it.type;
+}
+
+// Spacing advice for one day (P7): lift before cardio, no hard intervals the day before
+// soccer, no Nordics within 48 h of a game. Returns short sentences for Today.
+export function spacingNotes(dateStr, cfg, sessions, todayStr) {
+  const c = norm(cfg);
+  const items = plannedFor(dateStr, c, sessions, todayStr).filter(it => it.status === 'planned' || it.status === 'done');
+  const tomorrowSoccer = plannedFor(addDays(dateStr, 1), c, sessions, todayStr).some(it => it.type === 'soccer' && it.status === 'planned')
+    || (dowOf(addDays(dateStr, 1)) === c.soccerDay && !plannedFor(addDays(dateStr, 1), c, sessions, todayStr).length);
+  const notes = [];
+  const fam = new Set(items.map(it => family(it.type)));
+  if (fam.has('ride') && tomorrowSoccer) notes.push('Soccer tomorrow: keep the ride easy, no intervals.');
+  const lift = items.some(it => it.type !== 'soccer' && S[it.type] && S[it.type].kind === 'lift');
+  const cardio = items.some(it => ['ride', 'run'].includes(it.type));
+  if (lift && cardio) notes.push('Lifting and cardio today: lift first, or keep them 3 hours apart.');
+  return notes;
+}
 const rank = it => ORDER_IN_DAY.indexOf(it.type);
 function clean(it) {
   const r = { type: it.type, status: it.status };
@@ -432,6 +465,17 @@ export function withHolidayMode(cfg, mode) {
   c.holidayMode = mode === 'office' ? 'office' : 'off';
   return c;
 }
+// Take a week light (on) or back to normal; skip = "not now" on the suggestion.
+export function withLightWeek(cfg, weekStartStr, on = true) {
+  const c = norm(clone(cfg));
+  if (on) c.light[weekStartStr] = true; else delete c.light[weekStartStr];
+  return c;
+}
+export function withLightSkip(cfg, weekStartStr) {
+  const c = norm(clone(cfg));
+  c.lightSkip[weekStartStr] = true;
+  return c;
+}
 // Add a session to a day without taking it from anywhere else.
 export function withAdd(cfg, type, dateStr) {
   const c = norm(clone(cfg));
@@ -581,4 +625,4 @@ export function withWorkout(cfg, fam, target, sessions, todayStr) {
   return { cfg: c, type: finalType, changes };
 }
 
-export { WEEK, WEEKDAYS };
+export { WEEK, WEEKDAYS, LEGS, family };

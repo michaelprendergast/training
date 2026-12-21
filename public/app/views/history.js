@@ -6,7 +6,7 @@ import { state, remove, put, isOnline } from '../store.js';
 import { params, go, rerender } from '../router.js';
 import { esc, nice, monday, toast, confirmTap, plural, today, OFFLINE } from '../util.js';
 
-const FILTERS = [['all', 'All', null], ['legs', 'Legs', ['leg-a', 'leg-b']], ['upper', 'Upper', ['upper']], ['ride', 'Ride', ['ride']], ['soccer', 'Soccer', ['soccer']], ['run', 'Run', ['run']]];
+const FILTERS = [['all', 'All', null], ['legs', 'Legs', ['leg-a', 'leg-b', 'leg-home', 'leg-lite']], ['upper', 'Upper', ['upper']], ['ride', 'Ride', ['ride']], ['soccer', 'Soccer', ['soccer']], ['run', 'Run', ['run']]];
 
 // Exercise order for a session: the plan's order first, then anything else it logged (swaps, custom, removed).
 function exIds(s) {

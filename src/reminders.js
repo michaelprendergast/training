@@ -8,14 +8,14 @@
 //   { sub: {endpoint, keys}, tz, ua, created, sent: { morning: 'YYYY-MM-DD', ... } }
 
 import { S } from '../public/app/plan.js';
-import { plannedFor, weekPlan, dayInfo, upcoming, defaultSchedule } from '../public/app/schedule.js';
+import { plannedFor, weekPlan, dayInfo, upcoming, defaultSchedule, sessionType } from '../public/app/schedule.js';
 import { addDays, monday } from '../public/app/util.js';
 import { vapidKeys, sendPush } from './push.js';
 import { REMINDERS, prefsFrom, hm } from '../public/app/reminder-prefs.js';
 export { REMINDERS, prefsFrom };
 
 const WINDOW = 90; // minutes after the set time that a late cron run still sends it
-const SHORT = { 'leg-a': 'Legs A', 'leg-b': 'Legs B', upper: 'Upper', ride: 'Ride', soccer: 'Soccer', run: 'Run' };
+const SHORT = { 'leg-a': 'Legs A', 'leg-b': 'Legs B', 'leg-home': 'Home legs', 'leg-lite': 'Legs lite', upper: 'Upper', ride: 'Ride', soccer: 'Soccer', run: 'Run' };
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dow = d => DOW[new Date(d + 'T12:00:00Z').getUTCDay()];
 
@@ -32,11 +32,13 @@ export function localParts(now, tz) {
   return { date, mins: (+p.hour % 24) * 60 + +p.minute, dow: dow(date) };
 }
 
-const isGym = it => S[it.type] && S[it.type].where === 'Office gym' && !it.home;
+const def = it => S[sessionType(it)] || S[it.type];
+const isGym = it => def(it).where === 'Office gym';
 const open = items => items.filter(it => it.status === 'planned');
 function where(it) {
-  const d = S[it.type];
-  if (it.home) return 'At home today, no office gym';
+  const d = def(it);
+  if (sessionType(it) === 'leg-home') return 'No office gym today, so the kettlebell version at home';
+  if (sessionType(it) === 'leg-lite') return 'Soccer tomorrow, so nothing heavy';
   return d.where === 'Tuesday night' ? 'Tonight' : d.where;
 }
 
@@ -51,8 +53,8 @@ export function buildMessage(type, date, cfg, sessions) {
     const y = addDays(date, -1);
     const soccerOpen = plannedFor(y, c, sessions, date).some(it => it.type === 'soccer' && it.status === 'missed');
     if (items.length) {
-      const it = items.find(x => x.type !== 'soccer') || items[0], d = S[it.type];
-      const extra = items.filter(x => x !== it).map(x => S[x.type].name.toLowerCase());
+      const it = items.find(x => x.type !== 'soccer') || items[0], d = def(it);
+      const extra = items.filter(x => x !== it).map(x => def(x).name.toLowerCase());
       if (it.type === 'soccer') {
         return { title: 'Soccer tonight', body: hol + 'Eat a carb-rich meal 2 to 3 hours before, and do the warm-up in the app.', url: '/#soccer', tag: 'morning' };
       }
@@ -68,12 +70,12 @@ export function buildMessage(type, date, cfg, sessions) {
   if (type === 'nightBefore') {
     const t = addDays(date, 1);
     const it = open(plannedFor(t, c, sessions, date)).find(isGym);
-    return it ? { title: `Tomorrow: ${S[it.type].name}`, body: 'At the office gym. Pack your gym bag tonight.', url: '/#today', tag: 'nightBefore' } : null;
+    return it ? { title: `Tomorrow: ${def(it).name}`, body: 'At the office gym. Pack your gym bag tonight.', url: '/#today', tag: 'nightBefore' } : null;
   }
   if (type === 'evening') {
     const items = open(plannedFor(date, c, sessions, date)).filter(it => it.type !== 'soccer');
     if (!items.length) return null;
-    const it = items[0], d = S[it.type];
+    const it = items[0], d = def(it);
     const quick = d.kind === 'cardio';
     return {
       title: `${d.name} isn't logged yet`,
@@ -88,7 +90,7 @@ export function buildMessage(type, date, cfg, sessions) {
     for (const day of days) {
       const items = day.items.filter(it => it.status === 'planned');
       const hol = day.info.holiday && day.info.off ? ' (' + day.info.holiday.name + ', off)' : day.info.dayOff ? ' (day off)' : '';
-      if (items.length) parts.push(dow(day.date) + ' ' + items.map(it => SHORT[it.type] || S[it.type].name).join(' + ') + hol);
+      if (items.length) parts.push(dow(day.date) + ' ' + items.map(it => SHORT[sessionType(it)] || def(it).name).join(' + ') + hol);
       else if (hol) parts.push(dow(day.date) + hol);
     }
     const past = weekPlan(monday(date), c, sessions, addDays(date, 1)).flatMap(d => d.items)

@@ -1,0 +1,22 @@
+/* Home and lite leg days, coaching notes on the session screen, and Today's recovery and
+   light-week cards. Tokens from styles.css. */
+.s-leg-home, .t-leg-home, .bg-leg-home, .sc [data-type="leg-home"], .pg-ty-leg-home { --type: var(--leg-a); --ty: var(--leg-a); }
+.s-leg-lite, .t-leg-lite, .bg-leg-lite, .sc [data-type="leg-lite"], .pg-ty-leg-lite { --type: var(--leg-b); --ty: var(--leg-b); }
+.t-leg-home, .t-leg-lite { color: var(--type); }
+.mk.t-leg-home, .mk.t-leg-lite { color: inherit; }
+.bg-leg-home, .bg-leg-lite { background: color-mix(in srgb, var(--type) 15%, var(--paper)); color: var(--ink); }
+
+.sess-focus { margin-top: var(--s-3); }
+.ex .stage { color: var(--ink); border-left: var(--bw-state) solid var(--type, var(--accent)); padding-left: 10px; margin: var(--s-2) 0; }
+.ex .ramp { margin: var(--s-2) 0; font-variant-numeric: tabular-nums; }
+.ex .ramp .meta { margin-right: 4px; }
+.rir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); padding: var(--s-2) 0 var(--s-1); }
+.rir .meta { flex: 1 0 100%; margin-bottom: 4px; }
+.rir button { min-width: 44px; min-height: 44px; border: var(--bw) solid var(--hairline); background: var(--paper);
+  font: 600 16px/1 var(--font-display); color: var(--ink); }
+.rir button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.ride-today p { margin: var(--s-2) 0 0; }
+
+.sc-recover ul, .sc-light .sc-sub { margin: 0; }
+.sc-recover ul { padding-left: 1.1em; display: grid; gap: var(--s-2); font: 400 var(--fs-small)/1.5 var(--font-body); }
+.sc-light .sc-row { margin-top: var(--s-3); }

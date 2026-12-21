@@ -174,7 +174,7 @@ export function weekCounts(sessions = [], weekStart = monday(today())) {
   const c = { legs: 0, upper: 0, ride: 0, soccer: 0, run: 0 };
   for (const s of sessions || []) {
     if (!s.date || monday(s.date) !== weekStart) continue;
-    if (s.type === 'leg-a' || s.type === 'leg-b') c.legs++;
+    if (['leg-a', 'leg-b', 'leg-home', 'leg-lite'].includes(s.type)) c.legs++;
     else if (c[s.type] !== undefined) c[s.type]++;
   }
   return c;

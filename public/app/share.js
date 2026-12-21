@@ -8,7 +8,7 @@ const W = 1080, H = 1350, M = 96;            // canvas size and side margin
 const C = {
   paper: '#141414', ink: '#f4f4f0', muted: '#999999', line: 'rgba(255,255,255,.14)',
   accent: '#a13d2f', accentText: '#e07a68',
-  type: { 'leg-a': '#e0907f', 'leg-b': '#93acd0', upper: '#d6b55e', ride: '#9fbe86', soccer: '#f4f4f0', run: '#b3a698' },
+  type: { 'leg-a': '#e0907f', 'leg-b': '#93acd0', 'leg-home': '#e0907f', 'leg-lite': '#93acd0', upper: '#d6b55e', ride: '#9fbe86', soccer: '#f4f4f0', run: '#b3a698' },
 };
 const F = {
   body: '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif',
