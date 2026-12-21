@@ -1,0 +1,29 @@
+/* Reminders (Guide) and Quick log (#quick). Tokens from styles.css. */
+.rem-actions { margin: var(--s-3) 0; }
+.rem-actions:empty { display: none; }
+.rem-list { list-style: none; margin: var(--s-3) 0 0; padding: 0; border-top: var(--bw) solid var(--hairline); }
+.rem-row { display: grid; grid-template-columns: 1fr auto auto; gap: var(--s-3); align-items: center; padding: var(--s-3) 0; border-bottom: var(--bw) solid var(--grid-line); }
+.rem-lbl { display: grid; gap: 2px; min-width: 0; }
+.rem-lbl b { font: 500 16px/1.3 var(--font-body); }
+.rem-lbl small { font-size: var(--fs-small); color: var(--muted-text); }
+.rem-time { width: 6.5em; min-height: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.rem-time:disabled { opacity: .45; }
+.rem-tog { min-width: 52px; min-height: 44px; border: var(--bw) solid var(--hairline); background: transparent;
+  font: 500 var(--fs-label)/1 var(--font-meta); text-transform: uppercase; letter-spacing: var(--track-tiny); color: var(--muted-text); }
+.rem-tog[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.rem-siri { margin-top: var(--s-4); border-top: var(--bw) solid var(--hairline); padding-top: var(--s-3); }
+.rem-siri summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font: 500 16px/1.3 var(--font-body); }
+.rem-siri ol { padding-left: 1.2em; display: grid; gap: var(--s-2); }
+.rem-siri .num { word-break: break-all; }
+
+.quick > .seg { margin-top: var(--s-4); }
+.quick-when { margin-top: var(--s-3); }
+.quick-day { margin-top: var(--s-3); }
+.quick-date { margin-top: var(--s-3); }
+.quick-fields { margin: var(--s-5) 0; }
+.quick-fields input { font-size: 22px; min-height: 48px; }
+.quick .field { margin-top: var(--s-4); }
+.quick-save { min-height: 56px; margin-top: var(--s-5); }
+.quick > .note { margin-top: var(--s-4); }
+.sc-quick .sc-row > .sc-btn { flex: 1 1 0; justify-content: center; }
+@media (max-width: 370px) { .rem-row { grid-template-columns: 1fr auto; } .rem-row .rem-lbl { grid-column: 1 / -1; } }

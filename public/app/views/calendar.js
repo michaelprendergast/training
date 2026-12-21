@@ -20,11 +20,12 @@ const isDate = s => /^\d{4}-\d\d-\d\d$/.test(s || '');
 const q = o => '#calendar?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
 
 function itemRow(it, date, now) {
-  const t = it.type, s = S[t] || { name: t, where: '', mins: 0 };
+  // t: the planned type (moves, skips); st: the version to open (home or lite leg day).
+  const t = it.type, st = sc.sessionType(it), s = S[st] || S[t] || { name: t, where: '', mins: 0 };
   const acts = [];
   const isNowWeek = monday(date) === monday(now);
   if (it.status === 'planned') {
-    acts.push(`<a class="sc-btn sc-btn-secondary sc-btn-sm" href="#${esc(t)}">${date === now ? 'Start' : 'Log'}</a>`);
+    acts.push(`<a class="sc-btn sc-btn-secondary sc-btn-sm" href="#${esc(st)}">${date === now ? 'Start' : 'Log'}</a>`);
     acts.push(`<button class="sc-btn sc-btn-text" data-act="move" data-type="${esc(t)}" data-date="${esc(date)}">Move</button>`);
     acts.push(`<button class="sc-btn sc-btn-text" data-act="skip" data-type="${esc(t)}" data-date="${esc(date)}">Skip</button>`);
     if (it.from) acts.push(`<button class="sc-btn sc-btn-text" data-act="undo" data-type="${esc(t)}" data-date="${esc(date)}">Undo move</button>`);
@@ -39,7 +40,7 @@ function itemRow(it, date, now) {
   }
   const note = it.status === 'moved-out' ? `Moved to ${dayLong(it.to)}` : it.from ? `Moved from ${dayLong(it.from)}` : it.added ? 'Added' : it.extra ? 'Extra' : statusWord(it);
   return `<li class="sc-item is-${esc(it.status)}" data-type="${esc(t)}">
-    <span class="sc-v">${marker(it)} <span class="sc-name">${esc(s.name)}</span><small>${esc(note)}${it.status === 'planned' || it.status === 'missed' ? ' · ' + (it.home ? 'At home' : esc(s.where)) + ' · ' + s.mins + ' min' : ''}</small>${it.home && it.status === 'planned' ? `<small class="sc-home">${esc(HOME_NOTE)}</small>` : ''}</span>
+    <span class="sc-v">${marker(it)} <span class="sc-name">${esc(s.name)}</span><small>${esc(note)}${it.status === 'planned' || it.status === 'missed' ? ' · ' + esc(s.where) + ' · ' + s.mins + ' min' : ''}</small>${st === 'leg-home' && it.status === 'planned' ? `<small class="sc-home">${esc(HOME_NOTE)}</small>` : st === 'leg-lite' && it.status === 'planned' ? '<small class="sc-home">Soccer the next day, so the easy version.</small>' : ''}</span>
     <span class="sc-acts">${acts.join('')}</span></li>`;
 }
 

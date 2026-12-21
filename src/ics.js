@@ -1,7 +1,7 @@
 // Calendar feed (iCalendar, RFC 5545) of planned workouts, built with the same
 // schedule logic the app uses. All-day, floating-date events with a 7 AM alert.
 import { S } from '../public/app/plan.js';
-import { weekPlan, defaultSchedule } from '../public/app/schedule.js';
+import { weekPlan, defaultSchedule, sessionType } from '../public/app/schedule.js';
 import { addDays, monday } from '../public/app/util.js';
 
 const HOST = 'train.michaelprendergast.xyz';
@@ -58,13 +58,13 @@ export function buildIcs({ cfg, sessions, today, origin }) {
       const seen = {};
       for (const it of day.items) {
         if (it.status === 'skipped' || it.status === 'moved-out') continue;
-        const def = S[it.type];
+        const st = sessionType(it), def = S[st] || S[it.type];
         if (!def) continue;
         const n = (seen[it.type] = (seen[it.type] || 0) + 1);
         const done = it.status === 'done';
         const hol = day.info && day.info.holiday ? day.info.holiday.name : day.info && day.info.dayOff ? 'Day off' : '';
-        const summary = (done ? '✓ ' : '') + def.name + (it.home && !done ? ' (at home)' : '') + (hol ? ' · ' + hol : '');
-        const desc = `${it.home && !done ? 'At home (no office gym that day)' : def.where} · about ${def.mins} min${hol ? '\n' + hol + (day.info.holiday && day.info.working ? ' (working)' : '') : ''}\n${origin}/#${it.type}`;
+        const summary = (done ? '✓ ' : '') + def.name + (hol ? ' · ' + hol : '');
+        const desc = `${def.where} · about ${def.mins} min${hol ? '\n' + hol + (day.info.holiday && day.info.working ? ' (working)' : '') : ''}\n${origin}/#${st}`;
         lines.push(
           'BEGIN:VEVENT',
           `UID:${day.date}-${it.type}${n > 1 ? '-' + n : ''}@${HOST}`,
@@ -73,7 +73,7 @@ export function buildIcs({ cfg, sessions, today, origin }) {
           `DTEND;VALUE=DATE:${compact(addDays(day.date, 1))}`,
           `SUMMARY:${esc(summary)}`,
           `DESCRIPTION:${esc(desc)}`,
-          `URL:${origin}/#${it.type}`,
+          `URL:${origin}/#${st}`,
           'TRANSP:TRANSPARENT',
           `CATEGORIES:${esc(def.name)}`,
         );

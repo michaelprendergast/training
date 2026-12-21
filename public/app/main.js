@@ -15,6 +15,8 @@ import * as calendar from './views/calendar.js';
 import * as progress from './views/progress.js';
 import * as exercise from './views/exercise.js';
 import * as editplan from './views/editplan.js';
+import * as quick from './views/quick.js';
+import * as push from './push.js';
 
 route('today', today);
 route('history', history);
@@ -25,6 +27,7 @@ route('progress', progress);
 route('done', done);
 route('exercise', exercise);
 route('edit-plan', editplan);
+route('quick', quick);
 for (const type of Object.keys(S)) route(type, session);
 
 // Keep "System" theme in step with the OS while the app is open.
@@ -46,3 +49,4 @@ store.subscribe(() => {
 store.start();       // loads drafts synchronously, then connects in the background
 started = true;
 rerender();
+push.start();        // service worker for reminders; re-registers this phone if reminders are on

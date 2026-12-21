@@ -1,38 +1,78 @@
 // Plan data only: session definitions, order, benchmark tests, weekly template and targets.
-export const WARM_LEGS=['5 min easy on a bike or rower','10 bodyweight squats','10 leg swings forward and back, each leg','Ramp up on your first lift: empty bar x 8, then about half your working weight x 5'];
+export const WARM_LEGS=['3 min easy on a bike or rower','Ankle rocks against a wall, 10 each side','Hip 90/90 switches, 5 each side','Open books for your upper back, 5 each side','Ramp-up sets for your first lift are shown on it'];
 
 export const S={
-'leg-a':{name:'Leg day A',where:'Office gym',mins:45,kind:'lift',warm:WARM_LEGS,ex:[
- {id:'squat',name:'Back squat',sets:3,lo:5,hi:8,rest:150,inc:10,
+'leg-a':{name:'Leg day A',where:'Office gym',mins:45,kind:'lift',focus:'Heavy day: squat and hinge',warm:WARM_LEGS,ex:[
+ {id:'squat',name:'Back squat',sets:3,lo:5,hi:8,rest:150,inc:10,rir:'1–3',ramp:'first',
   how:['Bar on your upper back, not your neck. Hands just outside your shoulders.','Feet shoulder width, toes turned out slightly.','Take a big breath, brace your stomach, then sit down between your hips.','Knees follow your toes. Go as deep as you can with a flat back, ideally hip crease at or below the knee.','Drive up through the middle of your foot, chest up.'],
   avoid:['Knees caving in','Heels lifting off the floor','Lower back rounding at the bottom'],
-  swap:'If holding the bar bothers your shoulder, use a safety squat bar, a hack squat machine or a heavy goblet squat.'},
- {id:'rdl',name:'Romanian deadlift',sets:3,lo:6,hi:8,rest:120,inc:10,
+  swap:'If holding the bar bothers your shoulder, use a safety squat bar, a hack squat machine or a heavy goblet squat.',note:'Do your calf raises in the rests.'},
+ {id:'rdl',name:'Romanian deadlift',sets:3,lo:6,hi:10,rest:120,inc:10,rir:'1–3',ramp:'second',
   how:['Hold a barbell or dumbbells at your thighs.','Soften your knees, then push your hips straight back.','Keep the weight close to your legs and your back flat.','Lower until you feel a strong hamstring stretch, usually around mid-shin.','Squeeze your glutes to stand up.'],
   avoid:['Squatting the weight down instead of hinging','Letting the bar drift away from your legs','Rounding your back to get lower'],
-  swap:'Dumbbell Romanian deadlift or 45-degree back extensions.'},
- {id:'bss',name:'Bulgarian split squat',sets:3,lo:6,hi:10,rest:90,inc:5,each:true,
+  swap:'Dumbbell Romanian deadlift, a trap bar deadlift or 45-degree back extensions.'},
+ {id:'curl',name:'Seated leg curl',sets:3,lo:6,hi:10,rest:75,inc:5,rir:'0–2',
+  how:['Seated machine, pad just above your heels, thigh pad snug.','Curl all the way and squeeze for a second.','Lower slowly, over 3 seconds.'],
+  avoid:['Lifting your hips off the seat','Letting the weight stack drop'],swap:'Lying leg curl, stability ball leg curls or slow Nordic lowers.'},
+ {id:'calf',name:'Standing calf raise',sets:3,lo:6,hi:10,rest:60,inc:10,rir:'0–2',
+  how:['Balls of your feet on a step or plate, heels hanging off.','Lower all the way and pause 2 seconds in the stretch.','Rise as high as you can.','When full reps fail, finish with bottom-half reps.'],
+  avoid:['Quick bouncing half reps at the top'],swap:'Smith machine calf raise, or one leg at a time holding a dumbbell.'}
+]},
+'leg-b':{name:'Leg day B',where:'Office gym',mins:45,kind:'lift',focus:'Easy on your back, plus soccer armour',warm:WARM_LEGS,ex:[
+ {id:'press',name:'Leg press',sets:3,lo:6,hi:10,rest:120,inc:20,rir:'1–3',ramp:'first',
+  how:['Feet shoulder width in the middle of the platform.','Lower until your knees reach about 90 degrees, without your lower back peeling off the pad.','Press through your whole foot and stop just short of locking your knees.'],
+  avoid:['Going so deep your hips roll up off the seat','Snapping your knees straight'],swap:'Hack squat or a heavy goblet squat.',note:'Do your lat pulldowns in the rests.'},
+ {id:'lat-pulldown',name:'Lat pulldown',sets:3,lo:8,hi:12,rest:60,inc:5,rir:'0–2',
+  how:['Grip a bit wider than your shoulders.','Pull your shoulders down first, then the bar to your upper chest.','Return slowly to a full stretch.'],
+  avoid:['Leaning way back','Yanking with momentum'],swap:'Assisted pull-up machine, or band-assisted pull-ups.',note:'Pairs with the leg press: one set in each rest.'},
+ {id:'bss',name:'Bulgarian split squat',sets:3,lo:6,hi:10,rest:90,inc:5,each:true,rir:'1–3',
   how:['Rear foot laces-down on a bench, front foot about two feet ahead.','Hold dumbbells at your sides.','Drop your back knee straight down until your front thigh is about parallel.','Push up through your front heel. Do all reps on one leg, then switch.'],
   avoid:['Front heel lifting (move that foot further forward)','Bouncing out of the bottom'],
-  swap:'Reverse lunges, or a split squat with your back foot on the floor.',note:'Weight is per dumbbell.'},
- {id:'calf',name:'Standing calf raise',sets:3,lo:10,hi:15,rest:60,inc:10,
-  how:['Balls of your feet on a step or plate, heels hanging off.','Lower all the way into a stretch.','Rise as high as you can and pause for 1 second at the top.'],
-  avoid:['Quick bouncing half reps'],swap:'Smith machine calf raise, or one leg at a time holding a dumbbell.'}
+  swap:'Reverse lunges, step-ups, or a split squat with your back foot on the floor.',note:'Weight is per dumbbell.'},
+ {id:'legext',name:'Leg extension',sets:3,lo:8,hi:12,rest:60,inc:5,rir:'0–2',
+  how:['Knee lined up with the machine pivot, pad on your lower shins.','Straighten your legs fully and squeeze for a second.','Lower slowly, over about 3 seconds.'],
+  avoid:['Swinging the weight up','Lifting your hips off the seat'],swap:'Goblet squat with heels raised, or a slow split squat.',note:'Pairs with the Nordics.'},
+ {id:'nordic',name:'Nordic lowers',sets:2,lo:3,hi:6,rest:90,inc:0,unit:'bw',rir:'1–2',soccer:48,
+  how:['Kneel on a pad with your ankles anchored (the lat pulldown pad, a Smith bar or a partner).','Body straight from knees to head, hips locked.','Lower forward as slowly as you can, over 4 to 5 seconds.','Catch yourself with your hands, then push back up.'],
+  avoid:['Bending at the hips','Dropping fast once it gets hard'],swap:'Slow stability ball leg curls.',note:'Soccer armour: fewer hamstring injuries. Progress by lowering further under control, not by adding sets.'},
+ {id:'copen',name:'Copenhagen adductor',sets:2,lo:3,hi:12,rest:45,inc:0,unit:'bw',each:true,rir:'1–2',
+  how:['Lie on your side, top knee on a bench (short lever), bottom leg underneath.','Lift your hips so your body is straight, pressing down through the top knee.','Bring the bottom leg up to touch the bench, then lower slowly.'],
+  avoid:['Hips sagging','Rushing the reps'],swap:'Side plank with your top knee on the bench.',note:'Soccer armour for the groin. Add 1 to 2 reps a week; at 12 to 15, move the bench to your ankle.'},
+ {id:'hopstick',name:'Balance + hop-and-stick',sets:2,lo:5,hi:5,rest:30,inc:0,unit:'bw',each:true,
+  how:['Stand on one leg for 30 seconds. Close your eyes once it gets easy.','Then hop sideways onto the other foot and hold the landing still for 2 seconds.','Do 5 hops each way.'],
+  avoid:['Landing with your knee caving in','Wobbling straight into the next hop'],note:'Soccer armour for your ankles. Log the hops each side.'},
+ {id:'scalf',name:'Seated calf raise',sets:3,lo:10,hi:15,rest:45,inc:10,rir:'0–2',
+  how:['Pad on your lower thighs, balls of your feet on the platform.','Lower all the way and pause 2 seconds in the stretch.','Rise as high as you can.'],
+  avoid:['Bouncing'],swap:'Calf raise on the leg press.'}
 ]},
-'leg-b':{name:'Leg day B',where:'Office gym',mins:45,kind:'lift',warm:WARM_LEGS,ex:[
- {id:'press',name:'Leg press',sets:3,lo:6,hi:10,rest:120,inc:20,
-  how:['Feet shoulder width in the middle of the platform.','Lower until your knees reach about 90 degrees, without your lower back peeling off the pad.','Press through your whole foot and stop just short of locking your knees.'],
-  avoid:['Going so deep your hips roll up off the seat','Snapping your knees straight'],swap:'Hack squat or a heavy goblet squat.'},
- {id:'trap',name:'Trap bar deadlift',sets:3,lo:4,hi:6,rest:150,inc:10,
-  how:['Stand in the middle of the bar, feet hip width.','Hinge down and grab the handles. Hips sit lower than in a regular deadlift, chest up.','Breathe in, brace, and push the floor away.','Stand tall with your hips through, then lower with control.'],
-  avoid:['Jerking the bar off the floor','Rounding your back','Leaning back at the top'],
-  swap:'Regular barbell deadlift, or a heavier Romanian deadlift if there is no trap bar.'},
- {id:'step',name:'Dumbbell step-up',sets:3,lo:8,hi:10,rest:90,inc:5,each:true,
-  how:['Box or bench about knee height.','Whole front foot on the box, then drive through it to stand up.','Barely push off the back leg. The front leg does the work.','Step down slowly. Do all reps on one leg, then switch.'],
-  avoid:['Springing off your back foot','Front knee caving in'],swap:'Walking lunges.',note:'Weight is per dumbbell.'},
- {id:'curl',name:'Leg curl',sets:3,lo:10,hi:12,rest:60,inc:5,
-  how:['Seated or lying machine, pad just above your heels.','Curl all the way and squeeze for a second.','Lower slowly, over about 3 seconds.'],
-  avoid:['Lifting your hips off the pad','Letting the weight stack drop'],swap:'Stability ball leg curls or slow Nordic curl lowers.'}
+'leg-home':{name:'Home leg day',where:'Home',mins:30,kind:'lift',focus:'Kettlebell legs for days with no office gym',
+ warm:['10 kettlebell deadlifts','10 bodyweight squats','5 reverse lunges each leg','10 leg swings each leg'],ex:[
+ {id:'rfess',name:'Rear-foot-elevated split squat',sets:3,lo:8,hi:15,rest:45,inc:0,each:true,rir:'0–2',
+  how:['Back foot on the couch, front foot far enough forward that your heel stays down.','Hold the kettlebell at your chest.','Lower over 3 seconds, drop your back knee straight down, pause for a second.','Drive up through your front heel. All reps on one leg, then switch.'],
+  avoid:['Front heel lifting','Bouncing out of the bottom'],note:'Too easy at 15? Do 1.5 reps (down, halfway up, down, up), then put your front foot on a step, then add a backpack.'},
+ {id:'kb-sl-rdl',name:'Kettlebell single-leg RDL',sets:3,lo:8,hi:12,rest:45,inc:0,each:true,rir:'0–2',
+  how:['Bell in the hand opposite your standing leg. Touch a wall for balance if you need to.','Push your free heel back as you hinge, hips square to the floor.','Lower over 3 seconds to a strong hamstring stretch, back flat.','Squeeze your glute to stand.'],
+  avoid:['Hips twisting open','Rounding your back']},
+ {id:'heel-goblet',name:'Heels-up goblet squat',sets:2,lo:15,hi:25,rest:60,inc:0,rir:'0–2',
+  how:['Heels on a book or a 1 to 2 inch plate.','Bell at your chest, elbows down.','Lower over 3 seconds, knees forward, chest tall, then stand.'],avoid:['Rounding forward','Rushing the lowering']},
+ {id:'nordic',name:'Nordic lowers',sets:2,lo:3,hi:5,rest:90,inc:0,unit:'bw',rir:'1–2',soccer:48,
+  how:['Ankles under the couch, cushion under your knees.','Body straight from knees to head.','Lower forward as slowly as you can and catch yourself with your hands.'],
+  avoid:['Bending at the hips'],swap:'Towel slider leg curls, 2 x 8 to 12.'},
+ {id:'sl-calf',name:'Single-leg calf raise',sets:3,lo:10,hi:20,rest:30,inc:0,each:true,rir:'0–2',
+  how:['One foot on a stair, heel hanging off, bell in the same-side hand.','Lower and pause 2 seconds in the stretch.','Rise high, then lower slowly.'],avoid:['Rushing the reps'],note:'Pairs with the Copenhagen.'},
+ {id:'copen',name:'Copenhagen adductor',sets:2,lo:3,hi:12,rest:45,inc:0,unit:'bw',each:true,rir:'1–2',
+  how:['Lie on your side, top knee on the couch, bottom leg underneath.','Lift your hips so your body is straight.','Bring the bottom leg up to touch the couch, then lower slowly.'],avoid:['Hips sagging']}
+]},
+'leg-lite':{name:'Legs lite',where:'Anywhere',mins:25,kind:'lift',focus:'Day before soccer: easy legs, nothing heavy',
+ warm:['3 min easy on a bike, or a brisk walk','10 bodyweight squats','10 leg swings each leg'],ex:[
+ {id:'bss',name:'Bulgarian split squat',sets:2,lo:8,hi:12,rest:75,inc:5,each:true,rir:'3',
+  how:['Rear foot on a bench or couch, front foot about two feet ahead.','Dumbbells or the kettlebell held at your chest.','Drop your back knee straight down, then push up through your front heel.'],
+  avoid:['Going to failure: stop with 3 reps left'],note:'Soccer tomorrow: stop every set with 3 reps left in the tank.'},
+ {id:'press',name:'Leg press',sets:2,lo:10,hi:12,rest:75,inc:20,rir:'3',
+  how:['Feet shoulder width in the middle of the platform.','Lower to about 90 degrees at the knee, press through your whole foot.'],
+  avoid:['Going heavy today'],swap:'At home: heels-up goblet squat.'},
+ {id:'calf',name:'Standing calf raise',sets:2,lo:10,hi:15,rest:45,inc:10,rir:'3',
+  how:['Balls of your feet on a step, heels hanging off.','Lower into a stretch, rise high.'],avoid:['Bouncing'],swap:'Single-leg calf raise on a stair.'}
 ]},
 'upper':{name:'Upper + kettlebell',where:'Home, WFH lunch',mins:30,kind:'lift',
  warm:['Band pull-aparts, 2 x 15','Band external rotations, 2 x 15 each side, elbow tucked at your side','Dead hang from the pull-up bar, 2 x as long as is comfortable','10 kettlebell deadlifts to groove the hip hinge'],ex:[
@@ -49,21 +89,22 @@ export const S={
  {id:'swing',name:'Kettlebell swing',sets:3,lo:12,hi:20,rest:60,inc:0,
   how:['Feet a bit wider than your shoulders, bell a foot in front of you.','Hike it back between your legs like a football snap.','Snap your hips forward hard. The bell floats to chest height and your arms are just ropes.','Let it fall back, hinge, and repeat.'],
   avoid:['Squatting instead of hinging','Lifting the bell with your arms','Leaning back at the top'],note:'Power comes from your hips. Good for soccer legs and conditioning.'},
- {id:'plank',name:'Plank',sets:3,lo:30,hi:45,rest:45,inc:0,unit:'sec',
-  how:['Forearms under your shoulders, body in a straight line.','Squeeze your glutes and brace as if someone is about to poke your stomach.'],
-  avoid:['Hips sagging or piking up'],note:'Log seconds held.'}
+ {id:'copen',name:'Copenhagen adductor',sets:2,lo:3,hi:12,rest:45,inc:0,unit:'bw',each:true,rir:'1–2',
+  how:['Lie on your side, top knee on a bench or the couch (short lever), bottom leg underneath.','Lift your hips so your body is straight, pressing down through the top knee.','Bring the bottom leg up to touch the bench, then lower slowly.'],
+  avoid:['Hips sagging','Rushing the reps'],swap:'Side plank with your top knee on the bench.',note:'Replaces the plank: it trains your core and protects your groin for soccer.'}
 ]},
-'ride':{name:'Zwift ride',where:'Home, weekend morning',mins:30,kind:'cardio',
- plan:['Weeks 1 and 2: 30 minutes easy. You should be able to talk in full sentences.','Week 2 or 3: do one FTP test in Zwift (the Ramp Test is the shortest) and log it on the Tests tab.','After that: alternate an easy 30 to 45 minute ride with an interval ride, such as 4 x 4 minutes hard with 3 minutes easy between.','Every 4 weeks: ride 20 minutes at a steady 110 W and log your average heart rate on the Tests tab. Lower means fitter.'],
- fields:[{id:'mins',label:'Minutes',im:'numeric'},{id:'watts',label:'Average watts',im:'numeric'},{id:'hr',label:'Average heart rate',im:'numeric'}]},
+'ride':{name:'Zwift ride',where:'Home, weekend morning',mins:40,kind:'cardio',
+ plan:['Your ride for today is at the top of this page. It moves through three stages on its own as you log rides.','Easy rides: 35 to 40 minutes at about 80 to 105 W, heart rate 115 to 140. You can talk in full sentences. Add 4 x 15 second fast spins.','Then one Zwift Ramp Test (Ramp Test Lite is fine). Log your FTP on the Tests tab and the watts below update.','Then every week, 4 x 4: warm up 10 minutes including 2 x 1 minute at the target, then 4 hard intervals at 165 to 174 bpm with 3 minutes easy between, then cool down 5 to 8 minutes. The first two weeks use 4 x 3 minutes.','Never the day before soccer. If it has to be, ride easy instead.','First 6 weeks, after the ride (8 min): Copenhagen 1 x 3 to 5 each side, single-leg balance 2 x 30 seconds each leg, single-leg calf raise 2 x 12 to 20.'],
+ fields:[{id:'mins',label:'Minutes',im:'numeric'},{id:'watts',label:'Average watts',im:'numeric'},{id:'hr',label:'Average heart rate',im:'numeric'},{id:'ivw',label:'Interval watts',im:'numeric'},{id:'ivhr',label:'Heart rate, end of last interval',im:'numeric'}]},
 'soccer':{name:'Soccer',where:'Tuesday night',mins:50,kind:'cardio',
- plan:['Eat a carb-rich meal 2 to 3 hours before the game.','Warm up for 10 minutes: easy jog, leg swings, a few short sprints.','Drink water during and after.','Avoid a heavy leg session the day before or after when you can.'],
+ warm:['Jog across and back twice, then 2 "hip out" and 2 "hip in" lengths (2.5 min)','Side shuffle and carioca, 15 m each way twice. Jog 10 m forward, backpedal 5 m, 3 times (2.5 min)','10 leg swings forward and 10 sideways each leg, 6 walking lunges each leg, 5 lateral lunges each side, 30 s balance on each leg, 5 soft squat jumps (3 min)','Build-ups over 40 m at 60%, 75% and 90%. 3 plant-and-cuts each way at 75%, 2 x 20 m bounding (3 min)','2 x 10 m accelerations at about 95%, then passing'],
+ plan:['Eat a carb-rich meal 2 to 3 hours before the game.','Do the warm-up above, about 12 to 14 minutes. It cuts injuries by about a third.','Subbed off? Before going back on: 60 to 90 seconds of jogging and 2 quick accelerations.','At half-time keep moving for 2 to 3 minutes instead of sitting down.','Drink water during and after. After the game: the recovery card on Today.'],
  fields:[{id:'played',label:'Minutes played',im:'numeric'},{id:'winded',label:'How winded, 1 to 10',im:'numeric'},{id:'firstsub',label:'Minute you first subbed out',im:'numeric'}]},
 'run':{name:'Run-walk',where:'Outside, optional',mins:30,kind:'cardio',
  plan:['5 minutes brisk walking.','8 rounds of 1 minute easy jog and 2 minutes walking.','5 minutes walking to cool down.','When that feels easy, move to 2 minutes jogging and 1 minute walking, then longer jogs.','Soft ground helps. If your shins stay sore for more than a day, back off.'],
  fields:[{id:'mins',label:'Minutes',im:'numeric'},{id:'miles',label:'Miles',im:'decimal'}]}
 };
-export const ORDER=['leg-a','leg-b','upper','ride','soccer','run'];
+export const ORDER=['leg-a','leg-b','leg-home','leg-lite','upper','ride','soccer','run'];
 export const TESTS=[{id:'weight',label:'Body weight (lb)',im:'decimal'},{id:'waist',label:'Waist at belly button (in)',im:'decimal'},{id:'hang',label:'Dead hang (sec)',im:'numeric'},{id:'pullups',label:'Strict pull-ups',im:'numeric'},{id:'squats',label:'Bodyweight squats, good form',im:'numeric'},{id:'hr110',label:'Avg HR, 20 min at 110 W',im:'numeric'},{id:'ftp',label:'Zwift FTP (W)',im:'numeric'}];
 
 // Default week. Keys are lowercase day names; values are session types from S.
@@ -76,6 +117,12 @@ export const TARGETS = { legs: 2, upper: 1, ride: 1, soccer: 1 };
 // Alternatives offered by "Swap" in a session. A swapped exercise is logged under its own id,
 // so its history stays separate. Ids here must never be reused for a different exercise.
 export const CATALOG = {
+ 'trap':{name:'Trap bar deadlift',inc:10,lo:4,hi:6,
+  how:['Stand in the middle of the bar, feet hip width.','Hinge down and grab the handles. Hips sit lower than in a regular deadlift, chest up.','Breathe in, brace, and push the floor away.','Stand tall with your hips through, then lower with control.'],avoid:['Jerking the bar off the floor','Rounding your back','Leaning back at the top']},
+ 'step':{name:'Dumbbell step-up',inc:5,lo:8,hi:10,each:true,note:'Weight is per dumbbell.',
+  how:['Box or bench about knee height.','Whole front foot on the box, then drive through it to stand up.','Barely push off the back leg. The front leg does the work.','Step down slowly. Do all reps on one leg, then switch.'],avoid:['Springing off your back foot','Front knee caving in']},
+ 'plank':{name:'Plank',unit:'sec',lo:30,hi:45,
+  how:['Forearms under your shoulders, body in a straight line.','Squeeze your glutes and brace as if someone is about to poke your stomach.'],avoid:['Hips sagging or piking up'],note:'Log seconds held.'},
  'ssb-squat':{name:'Safety bar squat',inc:10,lo:5,hi:8,
   how:['Handles in front, pad on your upper back: no shoulder reach needed.','Brace, sit down between your hips, knees following your toes.','Drive up through mid-foot, chest up.'],avoid:['Letting the bar tip you forward','Cutting depth short']},
  'hack-squat':{name:'Hack squat',inc:10,lo:6,hi:10,
@@ -120,8 +167,10 @@ export const CATALOG = {
   how:['On your back, arms up, knees over hips.','Lower the opposite arm and leg slowly while keeping your lower back down.','Return and switch sides.'],avoid:['Lower back arching off the floor']},
 };
 const ALTS = {
- squat:['ssb-squat','hack-squat','goblet-squat'], rdl:['db-rdl','back-ext'], bss:['reverse-lunge','split-squat'], calf:['smith-calf','sl-calf'],
+ squat:['ssb-squat','hack-squat','goblet-squat'], rdl:['trap','db-rdl','back-ext'], bss:['step','reverse-lunge','split-squat'], calf:['smith-calf','sl-calf'],
  press:['hack-squat','goblet-squat'], trap:['deadlift','rdl'], step:['walking-lunge','reverse-lunge'], curl:['ball-curl','nordic'],
+ 'lat-pulldown':['neg-pullup'], legext:['goblet-squat'], nordic:['ball-curl'], copen:['side-plank'], scalf:['smith-calf'],
+ rfess:['split-squat','reverse-lunge'], 'kb-sl-rdl':['kb-deadlift','db-rdl'], 'heel-goblet':['goblet-squat'], 'sl-calf':['calf'],
  pullup:['neg-pullup','lat-pulldown'], pushup:['incline-pushup'], row:['db-row','band-row'], swing:['kb-deadlift'], plank:['side-plank','dead-bug'],
 };
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -129,7 +178,7 @@ const LIFT_DEFAULTS = { sets: 3, lo: 8, hi: 12, rest: 90, inc: 5, how: [], avoid
 // Snapshot of the built-in plan, taken before any of Michael's edits are applied.
 export const DEFAULT_PLAN = clone(S);
 const BASE = {};
-for (const def of Object.values(DEFAULT_PLAN)) for (const e of def.ex || []) BASE[e.id] = e;
+for (const def of Object.values(DEFAULT_PLAN)) for (const e of def.ex || []) if (!BASE[e.id]) BASE[e.id] = e;
 for (const [id, alts] of Object.entries(ALTS)) if (BASE[id]) BASE[id].alts = alts;
 for (const def of Object.values(S)) for (const e of def.ex || []) if (ALTS[e.id]) e.alts = ALTS[e.id];
 for (const [id, e] of Object.entries(CATALOG)) e.id = id;
